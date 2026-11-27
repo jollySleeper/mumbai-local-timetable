@@ -145,11 +145,14 @@ jobs:
           cp -r dist/. ../prod-src/dist/staging-v3/
 
       - name: Root 404 router (deep links into any environment)
-        if: steps.check.outputs.should_deploy == 'true' && steps.staging_v3_co.outcome == 'success'
+        if: steps.check.outputs.should_deploy == 'true'
         run: |
-          if [ -f staging-v3-src/deploy/pages-404.html ]; then
-            cp staging-v3-src/deploy/pages-404.html prod-src/dist/404.html
-          fi
+          for src in prod-src staging-v3-src; do
+            if [ -f "$src/deploy/pages-404.html" ]; then
+              cp "$src/deploy/pages-404.html" prod-src/dist/404.html
+              break
+            fi
+          done
 
       - uses: actions/configure-pages@v5
         if: steps.check.outputs.should_deploy == 'true'
