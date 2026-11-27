@@ -2,6 +2,7 @@ import { ChevronDown, ChevronRight, Clock3, Search, Star, TrainFront, X } from '
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import DestinationGroups from '../components/DestinationGroups'
+import { SourcePill } from '../components/LiveStatus'
 import SavedRouteCard, { SavedRoutePill } from '../components/SavedRouteCard'
 import { useJson } from '../hooks/useJson'
 import { getStations, getTrainIndex } from '../lib/data'
@@ -37,9 +38,10 @@ const TAB_LABELS: Record<string, string> = {
 
 const SAMPLE_TRAINS = ['90171', '94016', '92037', '98717']
 
+// Labels only seed the empty state; saved cards re-derive them from current data.
 const SUGGESTED_FAVS: FavRoute[] = [
-  { stationName: 'ANDHERI', cluster: 'SOUTH', slug: 'south', label: 'CSMT & Churchgate' },
-  { stationName: 'ANDHERI', cluster: 'VIRAR', slug: 'virar', label: 'Virar & Dahanu' },
+  { stationName: 'ANDHERI', cluster: 'SOUTH', slug: 'south', label: 'Churchgate · CSMT · Panvel' },
+  { stationName: 'ANDHERI', cluster: 'VIRAR', slug: 'virar', label: 'Borivali · Virar · Goregaon' },
   { stationName: 'BORIVALI', cluster: 'SOUTH', slug: 'south', label: 'Churchgate' },
   { stationName: 'THANE', cluster: 'SOUTH', slug: 'south', label: 'CSMT' },
 ]
@@ -245,6 +247,9 @@ export default function Home() {
           <h1 className="text-3xl font-extrabold tracking-tight sm:text-5xl">Saved routes</h1>
           <p className="mt-2 text-sm text-zinc-600 sm:text-base dark:text-zinc-300">
             Your starred station corridors with their next scheduled departures right now.
+          </p>
+          <p className="mt-2.5">
+            <SourcePill />
           </p>
         </header>
 

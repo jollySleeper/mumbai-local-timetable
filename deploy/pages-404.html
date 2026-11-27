@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mumbai Local Timetable</title>
+    <script>
+      // GitHub Pages serves this one root 404.html for every unknown path, so a
+      // deep link into a staging site (e.g. /staging-v3/board/ANDHERI/south)
+      // would otherwise boot the production app with the wrong base path.
+      // Load the matching site's shell in place; the URL is kept, so its router
+      // opens the requested page. Longer prefixes first.
+      ;(function () {
+        var envs = ['staging-v3', 'staging-v2', 'staging']
+        var parts = location.pathname.split('/')
+        var root = '/' + parts[1] + '/'
+        var env = envs.indexOf(parts[2]) >= 0 ? parts[2] + '/' : ''
+        fetch(root + env + 'index.html', { cache: 'no-cache' })
+          .then(function (res) {
+            if (!res.ok) throw new Error(String(res.status))
+            return res.text()
+          })
+          .then(function (html) {
+            document.open()
+            document.write(html)
+            document.close()
+          })
+          .catch(function () {
+            if (env) location.replace(root)
+            else document.getElementById('fallback').hidden = false
+          })
+      })()
+    </script>
+  </head>
+  <body>
+    <p id="fallback" hidden>Page not found. <a href="/">Open the timetable</a></p>
+  </body>
+</html>

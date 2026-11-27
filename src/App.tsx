@@ -1,4 +1,4 @@
-import { House, Monitor, Moon, Rows3, Star, Sun, TrainFront } from 'lucide-react'
+import { Download, Ellipsis, Monitor, Moon, Route, Rows3, Star, Sun, TrainFront } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Link, useLocation, useSearchParams } from 'react-router-dom'
 import skylineDark from './assets/night-flare-skyline-dark.jpg'
@@ -51,24 +51,24 @@ function Shell({ meta }: { meta: Meta | null }) {
   const [favs] = useFavourites()
   const { pref, cycleTheme } = useTheme()
 
-  const activeNav: 'home' | 'stations' | 'train' | 'saved' =
+  // A train opened from a board (?from=) stays under Stations; one looked up by number is under Train No.
+  const activeNav: 'stations' | 'journey' | 'train' | 'saved' | 'more' =
     pathname === '/' && mode === 'saved'
       ? 'saved'
-      : (pathname === '/' && mode === 'train') || pathname.startsWith('/train/')
+      : (pathname === '/' && mode === 'train') || (pathname.startsWith('/train/') && !searchParams.has('from'))
         ? 'train'
-        : (pathname === '/' && mode === 'stations') ||
-            pathname.startsWith('/s/') ||
-            pathname.startsWith('/board/') ||
-            pathname.startsWith('/station/')
-          ? 'stations'
-          : 'home'
+        : pathname === '/journey'
+          ? 'journey'
+          : pathname === '/more'
+            ? 'more'
+            : 'stations'
 
   const isHeroRoute = pathname === '/'
-  const showMobileBar = pathname === '/' || pathname.startsWith('/s/')
+  const showMobileBar = pathname === '/' || pathname.startsWith('/s/') || pathname === '/journey' || pathname === '/more'
 
-  const scrollHome = (id: string) => {
+  const scrollHome = () => {
     if (pathname === '/' && !mode) {
-      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      document.getElementById('top')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     }
   }
 
@@ -95,7 +95,7 @@ function Shell({ meta }: { meta: Meta | null }) {
       >
         <Link
           to="/"
-          onClick={() => scrollHome('top')}
+          onClick={scrollHome}
           className="flex items-center gap-2.5 px-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e]"
         >
           <span className="nf-glow-accent flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#d93a3e] text-white">
@@ -108,21 +108,16 @@ function Shell({ meta }: { meta: Meta | null }) {
         </Link>
 
         <nav aria-label="Primary" className="mt-7 space-y-1">
-          <Link to="/" onClick={() => scrollHome('top')} className={sideLinkClass(activeNav === 'home')}>
-            <House aria-hidden="true" className="h-4.5 w-4.5" />
-            Home
-          </Link>
-          <Link
-            to="/?mode=stations"
-            onClick={() => {
-              if (pathname === '/') {
-                setTimeout(() => document.getElementById('browse-stations')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 40)
-              }
-            }}
-            className={sideLinkClass(activeNav === 'stations')}
-          >
+          <Link to="/" onClick={scrollHome} className={sideLinkClass(activeNav === 'stations')}>
             <Rows3 aria-hidden="true" className="h-4.5 w-4.5" />
             Stations
+          </Link>
+          <Link to="/journey" aria-label="Journey (coming soon)" className={sideLinkClass(activeNav === 'journey')}>
+            <Route aria-hidden="true" className="h-4.5 w-4.5" />
+            Journey
+            <span className="ml-auto rounded-md border border-zinc-900/10 bg-zinc-900/4 px-1.5 py-0.5 text-[9.5px] font-extrabold tracking-[0.05em] text-zinc-600 uppercase dark:border-white/12 dark:bg-white/6 dark:text-zinc-300">
+              Soon
+            </span>
           </Link>
           <Link to="/?mode=train" className={sideLinkClass(activeNav === 'train')}>
             <TrainFront aria-hidden="true" className="h-4.5 w-4.5" />
@@ -141,25 +136,20 @@ function Shell({ meta }: { meta: Meta | null }) {
               </span>
             )}
           </Link>
+          <Link to="/more" className={sideLinkClass(activeNav === 'more')}>
+            <Download aria-hidden="true" className="h-4.5 w-4.5" />
+            Offline &amp; settings
+          </Link>
         </nav>
 
-        <div className="mt-auto space-y-3 border-t border-zinc-900/8 pt-4 dark:border-white/8">
-          <button
-            type="button"
-            onClick={cycleTheme}
-            aria-label={`Appearance: ${THEME_LABELS[pref]}. Click to switch theme`}
-            className="flex min-h-[40px] w-full items-center justify-between rounded-xl border border-zinc-900/10 bg-zinc-900/4 px-3 text-xs font-medium text-zinc-700 hover:bg-zinc-900/8 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e] dark:border-white/10 dark:bg-white/5 dark:text-zinc-200 dark:hover:bg-white/10"
-          >
-            <span className="text-zinc-500 dark:text-zinc-400">Appearance</span>
-            <span className="inline-flex items-center gap-1.5 font-semibold">
-              <ThemeIcon pref={pref} />
-              {THEME_LABELS[pref]}
-            </span>
-          </button>
-
+        <div className="mt-auto border-t border-zinc-900/8 pt-4 dark:border-white/8">
           <p className="px-1 text-[11.5px] leading-relaxed text-zinc-500 dark:text-zinc-400">
             <span className="block font-semibold text-zinc-700 dark:text-zinc-200">Scheduled · 24h IST</span>
             {meta ? `Timetable ${meta.version} · ` : ''}Always check platform indicators before boarding.
+            <span className="mt-1 flex items-center gap-1.5">
+              <span aria-hidden="true" className="h-[7px] w-[7px] shrink-0 rounded-full bg-[#8b8b94]" />
+              Live status: not connected yet
+            </span>
           </p>
         </div>
       </aside>
@@ -169,7 +159,7 @@ function Shell({ meta }: { meta: Meta | null }) {
         <header className="sticky top-0 z-30 flex items-center gap-2.5 border-b border-zinc-900/8 bg-[#f7f4ee]/88 px-4 py-2.5 backdrop-blur-xl lg:hidden dark:border-white/10 dark:bg-[#0a0a10]/88">
           <Link
             to="/"
-            onClick={() => scrollHome('top')}
+            onClick={scrollHome}
             className="flex min-w-0 flex-1 items-center gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e]"
           >
             <span className="nf-glow-accent flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#d93a3e] text-white">
@@ -217,22 +207,19 @@ function Shell({ meta }: { meta: Meta | null }) {
         aria-label="Mobile navigation"
         className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-900/8 bg-[#f7f4ee]/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden dark:border-white/10 dark:bg-[#0c0c13]/92"
       >
-        <div className="grid grid-cols-4">
-          <Link to="/" onClick={() => scrollHome('top')} className={mobNavClass(activeNav === 'home')}>
-            <House aria-hidden="true" className="h-5 w-5" />
-            <span>Home</span>
-          </Link>
-          <Link
-            to="/?mode=stations"
-            onClick={() => {
-              if (pathname === '/') {
-                setTimeout(() => document.getElementById('browse-stations')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 40)
-              }
-            }}
-            className={mobNavClass(activeNav === 'stations')}
-          >
+        <div className="grid grid-cols-5">
+          <Link to="/" onClick={scrollHome} className={mobNavClass(activeNav === 'stations')}>
             <Rows3 aria-hidden="true" className="h-5 w-5" />
             <span>Stations</span>
+          </Link>
+          <Link to="/journey" aria-label="Journey (coming soon)" className={mobNavClass(activeNav === 'journey')}>
+            <span className="relative">
+              <Route aria-hidden="true" className="h-5 w-5" />
+              <span className="absolute -top-1.5 left-[calc(100%-2px)] rounded-[5px] border border-zinc-900/10 bg-[#f7f4ee] px-1 text-[8px] leading-[13px] font-extrabold tracking-[0.04em] text-zinc-600 uppercase dark:border-white/12 dark:bg-[#16161e] dark:text-zinc-300">
+                Soon
+              </span>
+            </span>
+            <span>Journey</span>
           </Link>
           <Link to="/?mode=train" className={mobNavClass(activeNav === 'train')}>
             <TrainFront aria-hidden="true" className="h-5 w-5" />
@@ -252,6 +239,10 @@ function Shell({ meta }: { meta: Meta | null }) {
               )}
             </span>
             <span>Saved</span>
+          </Link>
+          <Link to="/more" className={mobNavClass(activeNav === 'more')}>
+            <Ellipsis aria-hidden="true" className="h-5 w-5" />
+            <span>More</span>
           </Link>
         </div>
       </nav>

@@ -1,3 +1,5 @@
+import { dedupeDepartures, departingTrains } from './board'
+import { directionGroups, type DirectionGroup, type StationDeparture, type UnifiedStation } from './stations'
 import type {
   DeparturesFile,
   Meta,
@@ -47,8 +49,28 @@ export async function getDepartures(line: string, stationIndex: number): Promise
       note: d.note,
       platform: d.pf,
       side: d.side,
+      nextIndex: d.nx ?? null,
     })),
   }
+}
+
+export interface StationBoardData {
+  /** Boardable departures from every line at the station, deduped, arrivals removed. */
+  departures: StationDeparture[]
+  groups: DirectionGroup[]
+}
+
+export async function getStationBoard(station: UnifiedStation): Promise<StationBoardData> {
+  const perInstance = await Promise.all(
+    station.instances.map(async (inst) => {
+      const file = await getDepartures(inst.lineCode, inst.stationIndex)
+      return file.departures.map((d) => ({ ...d, lineCode: inst.lineCode, instanceIndex: inst.stationIndex }))
+    }),
+  )
+  const lineHas = (lineCode: string, name: string) =>
+    station.instances.some((i) => i.lineCode === lineCode && i.stationsByName.has(name))
+  const departures = departingTrains(dedupeDepartures(perInstance.flat(), lineHas), station.name)
+  return { departures, groups: directionGroups(station, departures) }
 }
 
 export async function getTrain(trainId: string): Promise<TrainRun> {

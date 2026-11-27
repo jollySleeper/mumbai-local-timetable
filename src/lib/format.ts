@@ -1,7 +1,13 @@
 // Display formatting helpers (BUILD_SPEC §2.3.6–2.3.8, §6, Commit 6).
 
 const TITLE_EXCEPTIONS: Record<string, string> = {
+  BKC: 'BKC',
+  CBD: 'CBD',
   CSMT: 'CSMT',
+  GTB: 'GTB',
+  JB: 'JB',
+  JVLR: 'JVLR',
+  RBI: 'RBI',
 }
 
 function titleWord(word: string): string {
@@ -28,6 +34,34 @@ export function patternLabel(pattern: string): string {
   if (p.startsWith('S')) return 'Slow'
   if (p.startsWith('F')) return 'Fast'
   return p
+}
+
+const LINE_SHORT: Record<string, string> = {
+  W: 'Western',
+  C: 'Central',
+  H: 'Harbour',
+  T: 'Trans-Harbour',
+  U: 'Uran',
+  DVP: 'Diva–Dahanu / Panvel',
+  DPR: 'Diva–Panvel–Roha',
+  P: 'Pune–Lonavla',
+  NM: 'Neral–Matheran',
+  MM1WD: 'Metro 1',
+  MM1WE: 'Metro 1',
+  MM3WD: 'Metro 3',
+  MM3WE: 'Metro 3',
+  MMAD: 'Metro',
+  MMAD2: 'Metro',
+  MMAD3: 'Metro',
+  NMM1: 'Navi Mumbai Metro',
+  NMM1_2: 'Navi Mumbai Metro',
+  MONO1: 'Monorail',
+  MONO1WE: 'Monorail',
+}
+
+/** Short line name for qualifiers and metro tab titles, e.g. "Harbour", "Metro 1". */
+export function lineShortName(code: string): string {
+  return LINE_SHORT[code] ?? code
 }
 
 /** Platform display (§2.3.7): "" -> "", "3|4" -> "PF 3/4", "6" -> "PF 6". */

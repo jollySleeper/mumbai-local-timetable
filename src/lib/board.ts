@@ -4,25 +4,55 @@ export interface BoardDeparture extends Departure {
   tomorrow: boolean
 }
 
-export type DirectionFilter = 'all' | 'A' | 'B'
-
 export type PatternFilter = 'ALL' | 'SLOW' | 'FAST' | 'AC'
+
+type DedupeInput = { trainNumber: string | null; minutes: number; destination: string; origin: string; lineCode?: string }
 
 /**
  * Dedupe merged departures: the same numbered train can appear in two line
  * files at an interchange (e.g. 98702 Goregaon-CSMT in both H and W at
- * Andheri). Numberless (metro) trains keep their line identity.
+ * Andheri). The copies can disagree on destination because one line's file
+ * cuts the run short at the junction (W lists that train to Mahim Jn), so
+ * with `lineHas` the copy ending at a station of the other line is dropped.
+ * Numberless (metro) trains keep their line identity.
  */
-export function dedupeDepartures<T extends { trainNumber: string | null; minutes: number; destination: string; origin: string; lineCode?: string }>(deps: T[]): T[] {
+export function dedupeDepartures<T extends DedupeInput>(
+  deps: T[],
+  lineHas?: (lineCode: string, stationName: string) => boolean,
+): T[] {
+  const out: T[] = []
+  const numbered = new Map<string, number>()
   const seen = new Set<string>()
-  return deps.filter((d) => {
-    const key = d.trainNumber
-      ? `${d.trainNumber}|${d.minutes}|${d.destination}`
-      : `${d.origin}|${d.destination}|${d.minutes}|${d.lineCode ?? ''}`
-    if (seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
+  for (const d of deps) {
+    if (!d.trainNumber) {
+      const key = `${d.origin}|${d.destination}|${d.minutes}|${d.lineCode ?? ''}`
+      if (!seen.has(key)) {
+        seen.add(key)
+        out.push(d)
+      }
+      continue
+    }
+    const key = `${d.trainNumber}|${d.minutes}`
+    const at = numbered.get(key)
+    if (at === undefined) {
+      numbered.set(key, out.length)
+      out.push(d)
+      continue
+    }
+    const kept = out[at]
+    if (kept.destination === d.destination) continue
+    if (lineHas && kept.lineCode && d.lineCode && kept.lineCode !== d.lineCode) {
+      const keptTruncated = lineHas(d.lineCode, kept.destination) && !lineHas(kept.lineCode, d.destination)
+      const newTruncated = lineHas(kept.lineCode, d.destination) && !lineHas(d.lineCode, kept.destination)
+      if (keptTruncated) {
+        out[at] = d
+        continue
+      }
+      if (newTruncated) continue
+    }
+    out.push(d)
+  }
+  return out
 }
 
 /** Trains you can actually board: exclude trains terminating at this station. */
@@ -39,10 +69,9 @@ export function departingTrains<T extends { destination: string }>(deps: T[], st
  */
 export function applyBoardFilters<T extends { origin: string; destination: string; pattern: string; note: string }>(
   deps: T[],
-  opts: { originatingFrom?: string; terminatingAt?: string; startsAt?: string; pattern?: PatternFilter },
+  opts: { originatingFrom?: string; terminatingAt?: string; pattern?: PatternFilter },
 ): T[] {
   let out = deps
-  if (opts.startsAt) out = out.filter((d) => d.origin === opts.startsAt)
   if (opts.originatingFrom) out = out.filter((d) => d.origin === opts.originatingFrom)
   if (opts.terminatingAt) out = out.filter((d) => d.destination === opts.terminatingAt)
   if (opts.pattern && opts.pattern !== 'ALL') {
@@ -55,24 +84,6 @@ export function applyBoardFilters<T extends { origin: string; destination: strin
     })
   }
   return out
-}
-
-/**
- * Filter by direction (§6.1): compare destination index with current station.
- * A = towards headerA (lower indices), B = towards headerB (higher indices).
- * A departure terminating here is shown in All and in any direction view,
- * marked by the caller via destinationIndex === stationIndex.
- */
-export function filterByDirection(
-  deps: Departure[],
-  stationIndex: number,
-  dir: DirectionFilter,
-): Departure[] {
-  if (dir === 'all') return deps
-  return deps.filter((d) => {
-    if (d.destinationIndex === stationIndex) return true // terminates here
-    return dir === 'A' ? d.destinationIndex < stationIndex : d.destinationIndex > stationIndex
-  })
 }
 
 /**
@@ -91,6 +102,19 @@ export function selectNext<T extends Departure>(deps: T[], now: number, count = 
     }
   }
   return result
+}
+
+export const COUNTDOWN_ROWS = 3
+export const COUNTDOWN_WINDOW_MIN = 60
+
+/**
+ * Countdown shown only on the first few rows and only within the hour, so
+ * the list reads as a timetable rather than a wall of "in N min" labels.
+ */
+export function countdownFor(row: number, minutes: number, now: number, tomorrow: boolean): string {
+  if (row >= COUNTDOWN_ROWS) return ''
+  if (minutes + (tomorrow ? 1440 : 0) - now > COUNTDOWN_WINDOW_MIN) return ''
+  return relativeFor(minutes, now, tomorrow)
 }
 
 /** Relative label taking tomorrow into account: minutes may be +1440. */

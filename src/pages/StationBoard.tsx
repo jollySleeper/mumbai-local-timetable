@@ -1,28 +1,16 @@
-import { ArrowLeft, SlidersHorizontal, Star, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { ArrowLeft, Info, SlidersHorizontal, Star, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import DepartureRow, { type MergedBoardDeparture } from '../components/DepartureRow'
+import { SourcePill } from '../components/LiveStatus'
 import { useJson } from '../hooks/useJson'
-import {
-  applyBoardFilters,
-  dedupeDepartures,
-  departingTrains,
-  relativeFor,
-  selectNext,
-  type PatternFilter,
-} from '../lib/board'
-import { getDepartures, getMeta, getStations } from '../lib/data'
+import { applyBoardFilters, countdownFor, selectNext, type PatternFilter } from '../lib/board'
+import { getMeta, getStationBoard, getStations, type StationBoardData } from '../lib/data'
 import { isFavourite, useFavourites, type FavRoute } from '../lib/favourites'
 import { titleCase } from '../lib/format'
-import {
-  departureCluster,
-  directionGroups,
-  mergeStations,
-  type DirectionGroup,
-  type UnifiedStation,
-} from '../lib/stations'
+import { isLiveTrackable, untrackedMode } from '../lib/live'
+import { mergeStations, type DirectionGroup, type UnifiedStation } from '../lib/stations'
 import { formatMinutes, nowMinutesIST } from '../lib/time'
-import type { Departure } from '../lib/types'
 
 type Bar = 'NEXT' | 'FAST' | 'SLOW' | 'AC' | 'ALL'
 
@@ -34,11 +22,12 @@ const BAR_LABELS: Record<Bar, { desk: string; mob: string }> = {
   ALL: { desk: 'Full day', mob: 'All' },
 }
 
-interface BoardData {
+const RAIL_BARS: Bar[] = ['NEXT', 'FAST', 'SLOW', 'AC', 'ALL']
+// Metro has no fast, slow or AC services to tell apart.
+const METRO_BARS: Bar[] = ['NEXT', 'ALL']
+
+interface BoardData extends StationBoardData {
   station: UnifiedStation
-  groups: DirectionGroup[]
-  activeGroup: DirectionGroup
-  deps: (Departure & { lineCode: string; instanceIndex: number })[]
 }
 
 function LegacyRedirect() {
@@ -57,22 +46,81 @@ export default function StationBoard() {
   return <UnifiedBoard />
 }
 
+function BoardTabs({
+  groups,
+  slug,
+  stationName,
+  compact = false,
+}: {
+  groups: DirectionGroup[]
+  slug: string
+  stationName: string
+  compact?: boolean
+}) {
+  const navRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    const nav = navRef.current
+    const current = nav?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (nav && current) nav.scrollLeft = Math.max(0, current.offsetLeft - nav.offsetLeft - 12)
+  }, [slug, groups.length])
+
+  return (
+    <nav
+      ref={navRef}
+      aria-label="Directions"
+      className={`no-scrollbar -mx-1 flex gap-4 overflow-x-auto px-1 sm:gap-6 ${
+        compact ? 'mt-1' : 'mt-3 border-b border-zinc-900/8 dark:border-white/8'
+      }`}
+    >
+      {groups.map((g) => {
+        const isCurrent = g.slug === slug
+        return (
+          <Link
+            key={g.slug}
+            to={`/board/${encodeURIComponent(stationName)}/${g.slug}`}
+            replace
+            aria-current={isCurrent ? 'page' : undefined}
+            aria-label={g.title}
+            className={`shrink-0 border-b-2 text-[13px] whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e] sm:text-[13.5px] ${
+              compact ? 'py-2' : 'py-2.5'
+            } ${
+              isCurrent
+                ? 'border-[#d93a3e] font-bold text-zinc-950 dark:text-white'
+                : 'border-transparent font-medium text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200'
+            }`}
+          >
+            {g.metroOnly ? (
+              g.title
+            ) : (
+              <>
+                <span className="hidden lg:inline">Towards </span>
+                {g.label}
+              </>
+            )}
+          </Link>
+        )
+      })}
+    </nav>
+  )
+}
+
 function UnifiedBoard() {
   const { name = '', cluster: slug = '' } = useParams()
   const stationName = decodeURIComponent(name)
   const [now, setNow] = useState(() => nowMinutesIST())
   const [bar, setBar] = useState<Bar>('NEXT')
-  const [startsHereOnly, setStartsHereOnly] = useState(false)
   const [originatingFrom, setOriginatingFrom] = useState('')
   const [terminatingAt, setTerminatingAt] = useState('')
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [online, setOnline] = useState(() => navigator.onLine)
+  const [pinned, setPinned] = useState(false)
+  const headerRef = useRef<HTMLDivElement>(null)
   const [favs, toggleFav] = useFavourites()
   const metaQ = useJson(getMeta)
 
   // Reset corridor-specific station filters when switching stations or corridors
   useEffect(() => {
-    setStartsHereOnly(false)
     setOriginatingFrom('')
     setTerminatingAt('')
   }, [stationName, slug])
@@ -81,17 +129,8 @@ function UnifiedBoard() {
     const stations = await getStations()
     const station = mergeStations(stations.lines).find((s) => s.name === stationName)
     if (!station) throw new Error(`Unknown station ${stationName}`)
-    const groups = directionGroups(station)
-    const activeGroup = groups.find((g) => g.slug === slug)
-    if (!activeGroup) throw new Error(`Unknown direction ${slug}`)
-    const perInstance = await Promise.all(
-      station.instances.map(async (inst) => {
-        const file = await getDepartures(inst.lineCode, inst.stationIndex)
-        return file.departures.map((d) => ({ ...d, lineCode: inst.lineCode, instanceIndex: inst.stationIndex }))
-      }),
-    )
-    return { station, groups, activeGroup, deps: perInstance.flat() }
-  }, [stationName, slug])
+    return { station, ...(await getStationBoard(station)) }
+  }, [stationName])
 
   useEffect(() => {
     const t = setInterval(() => setNow(nowMinutesIST()), 30_000)
@@ -109,7 +148,20 @@ function UnifiedBoard() {
     }
   }, [])
 
-  const station = boardQ.data?.station
+  // Pin a compact header once the full one has scrolled out of view.
+  useEffect(() => {
+    const el = headerRef.current
+    if (!el) return
+    const io = new IntersectionObserver(
+      ([entry]) => setPinned(!entry.isIntersecting && entry.boundingClientRect.top < 0),
+      { rootMargin: '-40px 0px 0px 0px' },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+
+  const data = boardQ.data?.station.name === stationName ? boardQ.data : null
+  const station = data?.station
   useEffect(() => {
     if (!station) return
     try {
@@ -127,99 +179,134 @@ function UnifiedBoard() {
     }
   }, [station])
 
-  const clusterDeps = useMemo(() => {
-    if (!boardQ.data) return []
-    const { station: st, deps, activeGroup } = boardQ.data
-    const byLine = new Map(st.instances.map((i) => [i.lineCode, i]))
-    return departingTrains(dedupeDepartures(deps), st.name).filter((d) => {
-      const inst = byLine.get(d.lineCode)
-      return inst ? departureCluster(inst, d.destinationIndex) === activeGroup.cluster : false
-    })
-  }, [boardQ.data])
+  const allGroups = useMemo(() => data?.groups ?? [], [data])
+  const activeGroup = allGroups.find((g) => g.slug === slug)
+  const metroOnly = activeGroup?.metroOnly ?? false
+  const untracked = activeGroup ? untrackedMode(activeGroup.lineCodes) : null
+  const bars = metroOnly ? METRO_BARS : RAIL_BARS
+  const activeBar: Bar = bars.includes(bar) ? bar : 'NEXT'
 
+  const clusterDeps = useMemo(() => activeGroup?.departures ?? [], [activeGroup])
   const origins = useMemo(() => [...new Set(clusterDeps.map((d) => d.origin))].sort(), [clusterDeps])
   const destinations = useMemo(() => [...new Set(clusterDeps.map((d) => d.destination))].sort(), [clusterDeps])
-  const startsHereCount = useMemo(
-    () => clusterDeps.filter((d) => d.origin === stationName).length,
-    [clusterDeps, stationName],
-  )
 
   const display: MergedBoardDeparture[] = useMemo(() => {
-    const pattern: PatternFilter = bar === 'SLOW' || bar === 'FAST' || bar === 'AC' ? bar : 'ALL'
+    const pattern: PatternFilter = activeBar === 'SLOW' || activeBar === 'FAST' || activeBar === 'AC' ? activeBar : 'ALL'
     const filtered = applyBoardFilters(clusterDeps, {
-      startsAt: startsHereOnly ? stationName : undefined,
       originatingFrom: originatingFrom || undefined,
       terminatingAt: terminatingAt || undefined,
       pattern,
     })
-    if (bar === 'ALL') {
+    if (activeBar === 'ALL') {
       return [...filtered].sort((a, b) => a.minutes - b.minutes).map((d) => ({ ...d, tomorrow: false }))
     }
     return selectNext(filtered, now, 100)
-  }, [clusterDeps, startsHereOnly, stationName, originatingFrom, terminatingAt, bar, now])
+  }, [clusterDeps, originatingFrom, terminatingAt, activeBar, now])
 
-  const activeGroup = boardQ.data?.activeGroup
-  const allGroups = boardQ.data?.groups ?? []
-  const multiLineBoard = (activeGroup?.directions.length ?? 0) > 1
+  if (data && !activeGroup && allGroups.length > 0) {
+    return <Navigate to={`/board/${encodeURIComponent(stationName)}/${allGroups[0].slug}`} replace />
+  }
 
+  const multiLineBoard = (activeGroup?.lineCodes.length ?? 0) > 1
   const route: FavRoute | null = activeGroup
     ? { stationName, cluster: activeGroup.cluster, slug, label: activeGroup.label }
     : null
   const starred = route ? isFavourite(favs, route.stationName, route.slug) : false
-  const activeFilterCount = (startsHereOnly ? 1 : 0) + (originatingFrom ? 1 : 0) + (terminatingAt ? 1 : 0)
+  const activeFilterCount = (originatingFrom ? 1 : 0) + (terminatingAt ? 1 : 0)
+  const showFilters = !metroOnly
 
   const filterFieldClass =
     'min-h-[44px] w-full rounded-2xl border border-zinc-900/12 bg-white/85 px-3 text-sm outline-none focus:border-[#d93a3e] dark:border-white/12 dark:bg-zinc-900/85'
+  const roundButton =
+    'inline-flex items-center gap-1.5 rounded-full text-xs font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e]'
+  const quietButton =
+    'border border-zinc-900/10 bg-white/65 text-zinc-700 hover:bg-white dark:border-white/12 dark:bg-white/6 dark:text-zinc-200 dark:hover:bg-white/12'
+  const accentButton = 'nf-glow-accent bg-[#d93a3e] text-white'
+
+  const starButton = (compact: boolean) => (
+    <button
+      type="button"
+      aria-label={starred ? 'Remove saved route' : 'Save this route'}
+      aria-pressed={starred}
+      onClick={() => route && toggleFav(route)}
+      className={`${roundButton} ${quietButton} ${compact ? 'min-h-[32px] px-2.5' : 'min-h-[38px] px-3'}`}
+    >
+      <Star aria-hidden="true" className="h-4 w-4 text-[#f5a524]" fill={starred ? 'currentColor' : 'none'} />
+      {!compact && <span className="hidden sm:inline">{starred ? 'Saved' : 'Save'}</span>}
+    </button>
+  )
+
+  const filterButton = (compact: boolean) =>
+    showFilters && (
+      <button
+        type="button"
+        aria-label="Filters: originating from and terminating at"
+        aria-expanded={filtersOpen}
+        onClick={() => {
+          if (compact) {
+            setFiltersOpen(true)
+            window.scrollTo({ top: 0, behavior: 'smooth' })
+          } else {
+            setFiltersOpen((v) => !v)
+          }
+        }}
+        className={`${roundButton} ${compact ? 'min-h-[32px] px-2.5 lg:px-3' : 'min-h-[38px] px-3'} ${
+          filtersOpen || activeFilterCount > 0 ? accentButton : quietButton
+        }`}
+      >
+        <SlidersHorizontal aria-hidden="true" className="h-3.5 w-3.5" />
+        <span className={compact ? 'hidden lg:inline' : ''}>
+          Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+        </span>
+      </button>
+    )
+
+  const barChips = (compact: boolean) => (
+    <div className="flex flex-wrap gap-1.5" role="group" aria-label="Departure view">
+      {bars.map((value) => (
+        <button
+          key={value}
+          type="button"
+          aria-pressed={activeBar === value}
+          onClick={() => setBar(value)}
+          className={`rounded-full font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e] ${
+            compact ? 'min-h-[32px] px-3 text-[12px]' : 'min-h-[36px] px-3.5 text-xs'
+          } ${
+            activeBar === value
+              ? accentButton
+              : 'border border-zinc-900/10 bg-white/60 text-zinc-700 hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-zinc-200 dark:hover:bg-white/10'
+          }`}
+        >
+          {BAR_LABELS[value].desk}
+        </button>
+      ))}
+    </div>
+  )
 
   return (
     <main className="mx-auto w-full max-w-[920px] px-3.5 pt-3.5 sm:px-8 sm:pt-7">
-      {/* Calm Header Panel */}
-      <div className="nf-panel rounded-3xl px-4 pt-3.5 pb-0 sm:px-6 sm:pt-5">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 flex-1">
-            <Link
-              to="/"
-              className="inline-flex min-h-[32px] items-center gap-1.5 text-xs font-semibold text-zinc-600 hover:text-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e] sm:text-[13px] dark:text-zinc-300 dark:hover:text-white"
-            >
-              <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-              All stations
-            </Link>
-            <h1 className="truncate text-2xl font-extrabold tracking-tight sm:text-4xl">
-              {titleCase(stationName)}
-            </h1>
-            <p className="mt-0.5 hidden text-[13px] text-zinc-600 sm:block dark:text-zinc-300">
-              Scheduled 24h IST · <span className="font-mono tabular-nums">{formatMinutes(now)}</span>
-              {metaQ.data && <span className="text-zinc-500 dark:text-zinc-400"> · Timetable {metaQ.data.version}</span>}
-            </p>
+      <div ref={headerRef} className="nf-panel rounded-3xl px-4 pt-3.5 pb-0 sm:px-6 sm:pt-5">
+        <div className="flex items-center justify-between gap-2">
+          <Link
+            to="/"
+            className="inline-flex min-h-[32px] items-center gap-1.5 text-xs font-semibold text-zinc-600 hover:text-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e] sm:text-[13px] dark:text-zinc-300 dark:hover:text-white"
+          >
+            <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+            All stations
+          </Link>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {starButton(false)}
+            {filterButton(false)}
           </div>
+        </div>
 
-          <div className="flex shrink-0 items-center gap-1.5 pt-1">
-            <button
-              type="button"
-              aria-label={starred ? 'Remove saved route' : 'Save this route'}
-              aria-pressed={starred}
-              onClick={() => route && toggleFav(route)}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-zinc-900/10 bg-white/65 px-3 text-xs font-semibold text-zinc-700 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e] dark:border-white/12 dark:bg-white/6 dark:text-zinc-200 dark:hover:bg-white/12"
-            >
-              <Star aria-hidden="true" className="h-4 w-4 text-[#f5a524]" fill={starred ? 'currentColor' : 'none'} />
-              <span className="hidden sm:inline">{starred ? 'Saved' : 'Save'}</span>
-            </button>
-
-            <button
-              type="button"
-              aria-label="Filters: originating from and terminating at"
-              aria-expanded={filtersOpen}
-              onClick={() => setFiltersOpen((v) => !v)}
-              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e] ${
-                filtersOpen || activeFilterCount > 0
-                  ? 'nf-glow-accent bg-[#d93a3e] text-white'
-                  : 'border border-zinc-900/10 bg-white/65 text-zinc-700 hover:bg-white dark:border-white/12 dark:bg-white/6 dark:text-zinc-200 dark:hover:bg-white/12'
-              }`}
-            >
-              <SlidersHorizontal aria-hidden="true" className="h-3.5 w-3.5" />
-              <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
-            </button>
-          </div>
+        <h1 className="mt-1 truncate text-[28px] font-extrabold tracking-tight sm:text-4xl">{titleCase(stationName)}</h1>
+        <div className="mt-1.5 flex flex-wrap items-center gap-2">
+          <SourcePill untracked={untracked} />
+          <span className="text-xs text-zinc-600 dark:text-zinc-300">
+            <span className="font-mono tabular-nums">{formatMinutes(now)}</span> IST
+            {metaQ.data && <span className="text-zinc-500 dark:text-zinc-400"> · timetable {metaQ.data.version}</span>}
+          </span>
         </div>
 
         {!online && (
@@ -231,8 +318,7 @@ function UnifiedBoard() {
           </p>
         )}
 
-        {/* Collapsible Origin / Terminating Filter Drawer */}
-        {filtersOpen && (
+        {filtersOpen && showFilters && (
           <section
             aria-label="Board filters"
             className="mt-3.5 grid grid-cols-1 gap-3 rounded-2xl border border-zinc-900/8 bg-zinc-900/[0.03] p-3.5 sm:grid-cols-2 dark:border-white/8 dark:bg-white/[0.03]"
@@ -244,10 +330,7 @@ function UnifiedBoard() {
               <select
                 id="originating-from"
                 value={originatingFrom}
-                onChange={(e) => {
-                  setOriginatingFrom(e.target.value)
-                  if (e.target.value) setStartsHereOnly(false)
-                }}
+                onChange={(e) => setOriginatingFrom(e.target.value)}
                 className={filterFieldClass}
               >
                 <option value="">Any origin station</option>
@@ -286,18 +369,8 @@ function UnifiedBoard() {
           </section>
         )}
 
-        {/* Active filter chips (always visible when any filter is set) */}
-        {(startsHereOnly || originatingFrom || terminatingAt) && (
+        {(originatingFrom || terminatingAt) && (
           <div className="mt-3 flex flex-wrap gap-1.5">
-            {startsHereOnly && (
-              <button
-                type="button"
-                onClick={() => setStartsHereOnly(false)}
-                className="inline-flex min-h-[30px] items-center gap-1 rounded-full bg-emerald-700 px-3 text-xs font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e]"
-              >
-                <X aria-hidden="true" className="h-3.5 w-3.5" /> Starts at {titleCase(stationName)}
-              </button>
-            )}
             {originatingFrom && (
               <button
                 type="button"
@@ -319,88 +392,45 @@ function UnifiedBoard() {
           </div>
         )}
 
-        {/* Quiet 1-click Corridor Underline Tabs */}
-        <nav
-          aria-label="Corridor directions"
-          className="no-scrollbar -mx-1 mt-2.5 flex gap-4 overflow-x-auto border-b border-zinc-900/8 px-1 sm:gap-6 dark:border-white/8"
-        >
-          {allGroups.length > 0 ? (
-            allGroups.map((g) => {
-              const isCurrent = g.slug === slug
-              return (
-                <Link
-                  key={g.slug}
-                  to={`/board/${encodeURIComponent(stationName)}/${g.slug}`}
-                  aria-current={isCurrent ? 'page' : undefined}
-                  className={`shrink-0 border-b-2 py-2.5 text-[13px] whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e] sm:text-[13.5px] ${
-                    isCurrent
-                      ? 'border-[#d93a3e] font-bold text-zinc-950 dark:text-white'
-                      : 'border-transparent font-medium text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200'
-                  }`}
-                >
-                  Towards {g.label}
-                </Link>
-              )
-            })
-          ) : (
-            <span className="border-b-2 border-[#d93a3e] py-2.5 text-[13px] font-bold">
-              Towards {activeGroup?.label ?? '…'}
-            </span>
-          )}
-        </nav>
-
-        {/* Desktop Pattern Bar + Starts-Here Quick Toggle (Mobile gets the thumb-zone pill below!) */}
-        <div className="hidden items-center justify-between gap-2 py-3 lg:flex">
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Departure view">
-            {(['NEXT', 'FAST', 'SLOW', 'AC', 'ALL'] as Bar[]).map((value) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={bar === value}
-                onClick={() => setBar(value)}
-                className={`min-h-[36px] rounded-full px-3.5 text-xs font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e] ${
-                  bar === value
-                    ? 'nf-glow-accent bg-[#d93a3e] text-white'
-                    : 'border border-zinc-900/10 bg-white/60 text-zinc-700 hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-zinc-200 dark:hover:bg-white/10'
-                }`}
-              >
-                {BAR_LABELS[value].desk}
-              </button>
-            ))}
-          </div>
-
-          {startsHereCount > 0 && !startsHereOnly && (
-            <button
-              type="button"
-              onClick={() => {
-                setStartsHereOnly(true)
-                setOriginatingFrom('')
-              }}
-              className="nf-pill-origin rounded-full px-3 py-1.5 text-xs font-bold hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e]"
-            >
-              Starts at {titleCase(stationName)} ({startsHereCount})
-            </button>
-          )}
-        </div>
-
-        {/* Compact mobile Starts-Here shortcut when available */}
-        {startsHereCount > 0 && !startsHereOnly && (
-          <div className="py-2 lg:hidden">
-            <button
-              type="button"
-              onClick={() => {
-                setStartsHereOnly(true)
-                setOriginatingFrom('')
-              }}
-              className="nf-pill-origin rounded-full px-3 py-1 text-[11.5px] font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e]"
-            >
-              Filter: Starts at {titleCase(stationName)} ({startsHereCount})
-            </button>
-          </div>
+        {allGroups.length > 0 ? (
+          <BoardTabs groups={allGroups} slug={slug} stationName={stationName} />
+        ) : (
+          <div className="mt-3 h-[42px] border-b border-zinc-900/8 dark:border-white/8" />
         )}
+
+        <div className="hidden py-3 lg:block">{barChips(false)}</div>
+        <div className="h-2.5 lg:hidden" />
       </div>
 
-      {/* Departures List */}
+      {/* Compact header pinned while scrolling, so direction and filters stay in reach */}
+      <div
+        inert={!pinned}
+        className={`fixed inset-x-0 top-0 z-30 px-2.5 pt-2 transition-[opacity,transform] duration-200 before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:-z-10 before:h-7 before:bg-gradient-to-b before:from-[#f7f4ee] before:from-40% before:to-transparent before:content-[''] lg:left-[244px] lg:px-8 lg:pt-2.5 dark:before:from-[#0a0a10] ${
+          pinned ? 'translate-y-0 opacity-100' : 'pointer-events-none -translate-y-2.5 opacity-0'
+        }`}
+      >
+        <div className="nf-elevated mx-auto max-w-[856px] rounded-[18px] px-3.5 pt-2 lg:rounded-[20px] lg:px-[18px] lg:pt-2.5">
+          <div className="flex items-center gap-2 lg:gap-2.5">
+            <Link
+              to="/"
+              aria-label="All stations"
+              className="flex min-h-[32px] items-center text-zinc-600 hover:text-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e] dark:text-zinc-300 dark:hover:text-white"
+            >
+              <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+            </Link>
+            <span className="min-w-0 truncate text-[17px] font-extrabold tracking-tight lg:text-lg">
+              {titleCase(stationName)}
+            </span>
+            <SourcePill untracked={untracked} short />
+            <span className="ml-auto hidden lg:block">{barChips(true)}</span>
+            <span className="ml-auto lg:ml-0" />
+            {starButton(true)}
+            {filterButton(true)}
+          </div>
+          {allGroups.length > 0 && <BoardTabs groups={allGroups} slug={slug} stationName={stationName} compact />}
+        </div>
+      </div>
+
       <section aria-label="Departures" className="nf-panel mt-3 overflow-hidden rounded-3xl sm:mt-4">
         {boardQ.loading && (
           <div aria-live="polite" className="space-y-2 p-4">
@@ -422,14 +452,18 @@ function UnifiedBoard() {
             </button>
           </div>
         )}
-        {boardQ.data && display.length === 0 && (
+        {data && allGroups.length === 0 && (
+          <p className="p-6 text-center text-sm text-zinc-600 dark:text-zinc-300">
+            No trains depart from {titleCase(stationName)} in this timetable.
+          </p>
+        )}
+        {activeGroup && display.length === 0 && (
           <div className="p-6 text-center text-sm text-zinc-600 dark:text-zinc-300">
             <p>No departures match these filters.</p>
-            {(startsHereOnly || originatingFrom || terminatingAt || bar !== 'NEXT') && (
+            {(originatingFrom || terminatingAt || activeBar !== 'NEXT') && (
               <button
                 type="button"
                 onClick={() => {
-                  setStartsHereOnly(false)
                   setOriginatingFrom('')
                   setTerminatingAt('')
                   setBar('NEXT')
@@ -441,7 +475,7 @@ function UnifiedBoard() {
             )}
           </div>
         )}
-        {boardQ.data && display.length > 0 && (
+        {activeGroup && display.length > 0 && (
           <ul className="divide-y divide-zinc-900/6 dark:divide-white/7">
             {display.map((dep, i) => (
               <DepartureRow
@@ -449,11 +483,18 @@ function UnifiedBoard() {
                 dep={dep}
                 stationName={stationName}
                 multiLineBoard={multiLineBoard}
-                relative={bar !== 'ALL' && i < 12 ? relativeFor(dep.minutes, now, dep.tomorrow) : ''}
-                nextScheduled={bar !== 'ALL' && i === 0}
+                countdown={activeBar !== 'ALL' ? countdownFor(i, dep.minutes, now, dep.tomorrow) : ''}
+                nextScheduled={activeBar !== 'ALL' && i === 0}
+                livePlaceholder={activeBar !== 'ALL' && i === 0 && isLiveTrackable(dep.lineCode, dep.trainNumber)}
               />
             ))}
           </ul>
+        )}
+        {untracked && (
+          <p className="flex items-center gap-1.5 border-t border-zinc-900/6 px-4 py-3 text-[11.5px] text-zinc-500 sm:px-6 dark:border-white/7 dark:text-zinc-400">
+            <Info aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+            {untracked} times are scheduled. Live tracking isn&apos;t available for {untracked} services.
+          </p>
         )}
       </section>
 
@@ -461,23 +502,23 @@ function UnifiedBoard() {
         Next shows upcoming scheduled departures from now; trains terminating at {titleCase(stationName)} are arrivals and are hidden.
       </p>
 
-      {/* Mobile Thumb-Zone Floating Filter Pill (pinned comfortably above the bottom nav) */}
+      {/* Mobile thumb-zone view switcher, pinned above the bottom nav */}
       <div
         role="group"
         aria-label="Mobile departure filter"
         className="sticky bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 mt-2 lg:hidden"
       >
-        <div className="nf-elevated grid grid-cols-5 rounded-full p-1">
-          {(['NEXT', 'FAST', 'SLOW', 'AC', 'ALL'] as Bar[]).map((value) => (
+        <div
+          className={`nf-elevated grid rounded-full p-1 ${metroOnly ? 'mx-auto max-w-[240px] grid-cols-2' : 'grid-cols-5'}`}
+        >
+          {bars.map((value) => (
             <button
               key={value}
               type="button"
-              aria-pressed={bar === value}
+              aria-pressed={activeBar === value}
               onClick={() => setBar(value)}
               className={`min-h-[38px] rounded-full text-xs font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e] ${
-                bar === value
-                  ? 'nf-glow-accent bg-[#d93a3e] text-white'
-                  : 'text-zinc-600 dark:text-zinc-300'
+                activeBar === value ? accentButton : 'text-zinc-600 dark:text-zinc-300'
               }`}
             >
               {BAR_LABELS[value].mob}

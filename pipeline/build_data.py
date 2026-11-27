@@ -157,6 +157,14 @@ def main():
                     "firstTime": rows[0]["time_24h"],
                 })
 
+        # Next stop per stop row: the physical direction a train leaves a station
+        # in. Destination index alone is wrong on non-linear lines (Harbour's
+        # Goregaon branch is indexed before its Panvel trunk).
+        next_index = {}
+        for rows in by_train.values():
+            for cur, nxt in zip(rows, rows[1:] + [None]):
+                next_index[id(cur)] = int(nxt["station_index"]) if nxt else None
+
         # departures per station
         by_station = defaultdict(list)
         for row in stops:
@@ -176,6 +184,7 @@ def main():
                     "dd": r["destination_display"],
                     "origin": r["origin"], "pattern": r["service_pattern"],
                     "note": r["note"], "pf": r["platform"], "side": r["side"],
+                    "nx": next_index[id(r)],
                 })
             dump(out / "departures" / line / f"{sidx}.json",
                  {"line": line, "station": sname, "stationIndex": sidx, "departures": deps})

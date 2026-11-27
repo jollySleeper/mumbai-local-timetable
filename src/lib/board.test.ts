@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyBoardFilters, dedupeDepartures, departingTrains, filterByDirection, selectNext } from './board'
+import { applyBoardFilters, countdownFor, dedupeDepartures, departingTrains, selectNext } from './board'
 import type { Departure } from './types'
 
 function dep(minutes: number, destIndex: number, trainId = `W:${minutes}`): Departure {
@@ -15,6 +15,7 @@ function dep(minutes: number, destIndex: number, trainId = `W:${minutes}`): Depa
     note: '',
     platform: '',
     side: '',
+    nextIndex: null,
   }
 }
 
@@ -49,7 +50,6 @@ describe('departingTrains + applyBoardFilters (v2)', () => {
     expect(applyBoardFilters(all, { originatingFrom: 'VIRAR' })).toEqual([a, c])
     expect(applyBoardFilters(all, { terminatingAt: 'CHURCHGATE' })).toEqual([a, b])
     expect(applyBoardFilters(all, { originatingFrom: 'VIRAR', terminatingAt: 'CHURCHGATE' })).toEqual([a])
-    expect(applyBoardFilters(all, { startsAt: 'BORIVALI' })).toEqual([b])
     expect(applyBoardFilters(all, { pattern: 'AC' })).toEqual([b])
     expect(applyBoardFilters(all, { pattern: 'FAST' })).toEqual([a])
   })
@@ -63,17 +63,39 @@ describe('dedupeDepartures', () => {
     const d = { ...dep(18, 0), trainNumber: null, lineCode: 'MM3WD' }
     expect(dedupeDepartures([a, b, c, d])).toEqual([a, c, d])
   })
+
+  const lineStations: Record<string, string[]> = {
+    W: ['CHURCHGATE', 'MAHIM JN', 'ANDHERI', 'GOREGAON'],
+    H: ['CSMT', 'MAHIM JN', 'ANDHERI', 'GOREGAON'],
+  }
+  const lineHas = (code: string, name: string) => lineStations[code]?.includes(name) ?? false
+
+  it('drops the copy cut short at a junction, whichever line file came first', () => {
+    const harbour = { ...dep(500, 0), trainNumber: '98102', lineCode: 'H', destination: 'CSMT' }
+    const western = { ...dep(500, 10), trainNumber: '98102', lineCode: 'W', destination: 'MAHIM JN' }
+    expect(dedupeDepartures([western, harbour], lineHas)).toEqual([harbour])
+    expect(dedupeDepartures([harbour, western], lineHas)).toEqual([harbour])
+  })
+
+  it('keeps same-line trains that share a number and minute but differ in destination', () => {
+    const a = { ...dep(500, 0), trainNumber: '90001', lineCode: 'W', destination: 'CHURCHGATE' }
+    const b = { ...dep(500, 18), trainNumber: '90001', lineCode: 'W', destination: 'GOREGAON' }
+    expect(dedupeDepartures([a, b], lineHas)).toEqual([a, b])
+  })
 })
 
-describe('filterByDirection', () => {
-  const deps = [dep(100, 5), dep(200, 25), dep(300, 15)]
-  it('A keeps lower destinations plus terminating', () => {
-    expect(filterByDirection(deps, 15, 'A').map((d) => d.minutes)).toEqual([100, 300])
+describe('countdownFor', () => {
+  it('shows a countdown only on the first three rows', () => {
+    expect(countdownFor(0, 505, 500, false)).toBe('in 5 min')
+    expect(countdownFor(2, 510, 500, false)).toBe('in 10 min')
+    expect(countdownFor(3, 510, 500, false)).toBe('')
   })
-  it('B keeps higher destinations plus terminating', () => {
-    expect(filterByDirection(deps, 15, 'B').map((d) => d.minutes)).toEqual([200, 300])
+  it('hides countdowns beyond 60 minutes', () => {
+    expect(countdownFor(0, 560, 500, false)).toBe('in 1h')
+    expect(countdownFor(0, 561, 500, false)).toBe('')
   })
-  it('all keeps everything', () => {
-    expect(filterByDirection(deps, 15, 'all')).toHaveLength(3)
+  it('counts across midnight for tomorrow departures', () => {
+    expect(countdownFor(0, 5, 1435, true)).toBe('in 10 min')
+    expect(countdownFor(0, 240, 1435, true)).toBe('')
   })
 })

@@ -1,11 +1,17 @@
-import { ArrowLeft, ChevronRight, Share2 } from 'lucide-react'
+import { ArrowLeft, ChevronDown, Info, Share2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { SourcePill } from '../components/LiveStatus'
 import NoteChips from '../components/NoteChips'
 import { useJson } from '../hooks/useJson'
 import { getTrainByParts } from '../lib/data'
 import { patternLabel, platformLabel, titleCase } from '../lib/format'
+import { isLiveTrackable, untrackedMode } from '../lib/live'
 import { MAJOR_STATIONS, sideShort } from '../lib/major'
+import { isMetroLine } from '../lib/stations'
+
+// Stops kept visible before your station when earlier ones are collapsed.
+const STOPS_BEFORE_BOARDING = 2
 
 const LINE_NAMES: Record<string, string> = {
   W: 'Western Line',
@@ -30,6 +36,7 @@ export default function TrainDetail() {
   const [search] = useSearchParams()
   const navigate = useNavigate()
   const [shared, setShared] = useState(false)
+  const [showEarlier, setShowEarlier] = useState(false)
 
   const fromRaw = search.get('from')
   const fromLine = fromRaw?.includes(':') ? fromRaw.split(':')[0] : null
@@ -60,6 +67,13 @@ export default function TrainDetail() {
     ? stops.findIndex((s) => s.stationIndex === fromIndex && (fromLine === null || fromLine === train.line))
     : -1
   const boardingStop = boardingIndex >= 0 ? stops[boardingIndex] : null
+  const trackable = train ? isLiveTrackable(train.line, train.trainNumber) : false
+  const untracked = train ? untrackedMode([train.line]) : null
+  const hiddenBefore = !showEarlier && boardingIndex > STOPS_BEFORE_BOARDING + 1 ? boardingIndex - STOPS_BEFORE_BOARDING : 0
+  const hasPlatforms = stops.some((s) => s.platform)
+  const timelineCols = trackable
+    ? 'grid-cols-[48px_20px_minmax(0,1fr)_52px] sm:grid-cols-[60px_24px_minmax(0,1fr)_auto_76px]'
+    : 'grid-cols-[48px_20px_minmax(0,1fr)] sm:grid-cols-[60px_24px_minmax(0,1fr)_auto]'
 
   const rawDiff = stops.length > 1 ? stops[stops.length - 1].minutes - stops[0].minutes : 0
   const durationMin = rawDiff >= 0 ? rawDiff : rawDiff + 1440
@@ -145,15 +159,22 @@ export default function TrainDetail() {
                 </h1>
                 <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-zinc-600 sm:text-[13.5px] dark:text-zinc-300">
                   <span>
-                    {patternLabel(train.pattern) || 'Metro / Service'}
-                    {train.pattern && train.pattern !== 'S' && train.pattern !== 'F' ? ` (${train.pattern})` : ''}
-                    {' · Scheduled · '}
+                    {!isMetroLine(train.line) && (
+                      <>
+                        {patternLabel(train.pattern) || 'Service'}
+                        {train.pattern && train.pattern !== 'S' && train.pattern !== 'F' ? ` (${train.pattern})` : ''}
+                        {' · '}
+                      </>
+                    )}
                     {LINE_NAMES[train.line] ?? `Line ${train.line}`}
                   </span>
                   {!train.trainNumber && stops[0] && (
                     <span className="font-mono tabular-nums">· Departs {stops[0].time}</span>
                   )}
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
                   <NoteChips note={train.note} showRawRemainder />
+                  <SourcePill untracked={untracked} />
                   {shared && (
                     <span className="font-semibold text-emerald-700 dark:text-emerald-400">
                       Link copied
@@ -227,9 +248,52 @@ export default function TrainDetail() {
             )}
           </section>
 
+          {(trackable || untracked) && (
+            <div className="nf-panel mt-3 flex items-start gap-2.5 rounded-2xl px-3.5 py-3 text-[12.5px] leading-relaxed text-zinc-600 lg:hidden dark:text-zinc-300">
+              {trackable ? (
+                <>
+                  <span aria-hidden="true" className="nf-ring mt-[5px] text-zinc-500 dark:text-zinc-400" />
+                  <p>
+                    <b className="text-zinc-900 dark:text-zinc-50">Scheduled only.</b> Expected times, the train&apos;s position
+                    and service notices will appear here once live status is connected.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                  <p>{untracked} services aren&apos;t tracked live. All times are from the published timetable.</p>
+                </>
+              )}
+            </div>
+          )}
+
           <div className="mt-3.5 grid grid-cols-1 gap-4 sm:mt-4 lg:grid-cols-[260px_minmax(0,1fr)]">
             {/* Desktop Left Summary Column */}
             <aside className="order-2 space-y-4 lg:order-1" aria-label="Train summary">
+              {(trackable || untracked) && (
+                <div
+                  className="nf-panel hidden rounded-3xl p-5 lg:block"
+                  style={trackable ? { borderStyle: 'dashed' } : undefined}
+                >
+                  <h2 className="text-xs font-bold tracking-wider text-zinc-500 uppercase dark:text-zinc-400">Live status</h2>
+                  {trackable ? (
+                    <>
+                      <p className="mt-2 flex items-center gap-1.5 text-[13.5px] font-semibold">
+                        <span aria-hidden="true" className="h-[7px] w-[7px] rounded-full bg-[#8b8b94]" />
+                        Scheduled only
+                      </p>
+                      <p className="mt-1.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
+                        Position, delay and service notices will appear here once live status is connected.
+                      </p>
+                    </>
+                  ) : (
+                    <p className="mt-2 text-[12.5px] leading-relaxed text-zinc-600 dark:text-zinc-300">
+                      Not available for {untracked} services.
+                    </p>
+                  )}
+                </div>
+              )}
+
               {boardingStop && (
                 <div className="nf-panel hidden rounded-3xl p-5 lg:block">
                   <p className="text-[11px] font-bold tracking-wider text-[#d93a3e] uppercase dark:text-[#f26d6d]">
@@ -281,25 +345,52 @@ export default function TrainDetail() {
                     <dt className="text-zinc-500 dark:text-zinc-400">Pattern</dt>
                     <dd className="font-semibold">{train.pattern || '—'}</dd>
                   </div>
-                  <div className="flex justify-between gap-3">
-                    <dt className="text-zinc-500 dark:text-zinc-400">Live status</dt>
-                    <dd className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Scheduled only</dd>
-                  </div>
                 </dl>
               </div>
             </aside>
 
             {/* Clean Stop-by-Stop Timeline */}
             <section
-              className="nf-panel order-1 overflow-hidden rounded-3xl py-1.5 lg:order-2"
+              className="nf-panel order-1 overflow-hidden rounded-3xl pb-1.5 lg:order-2"
               aria-label="Stop timetable"
             >
+              <div
+                aria-hidden="true"
+                className={`grid items-center gap-2.5 border-b border-zinc-900/6 px-3.5 py-2.5 text-[10.5px] font-extrabold tracking-[0.08em] text-zinc-500 uppercase sm:px-5 dark:border-white/8 dark:text-zinc-400 ${timelineCols}`}
+              >
+                <span className="text-right">Sched.</span>
+                <span />
+                <span>
+                  Station<span className="sm:hidden">{hasPlatforms ? ' · platform' : ''}</span>
+                </span>
+                <span className="hidden text-right sm:block">{hasPlatforms ? 'Platform' : ''}</span>
+                {trackable && (
+                  <span className="text-right">
+                    <span className="sm:hidden">Exp.</span>
+                    <span className="hidden sm:inline">Expected</span>
+                  </span>
+                )}
+              </div>
+
+              {hiddenBefore > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowEarlier(true)}
+                  className="flex min-h-[44px] w-full items-center gap-1.5 border-b border-zinc-900/6 px-3.5 text-left text-[12.5px] font-semibold text-zinc-600 hover:bg-zinc-900/[0.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#d93a3e] sm:px-5 dark:border-white/8 dark:text-zinc-300 dark:hover:bg-white/[0.03]"
+                >
+                  <ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
+                  Show {hiddenBefore} earlier stops · from {titleCase(stops[0].station)}{' '}
+                  <span className="font-mono tabular-nums">{stops[0].time}</span>
+                </button>
+              )}
+
               <ol className="relative">
                 <span
                   aria-hidden="true"
-                  className="absolute top-4 bottom-4 left-[75px] w-px bg-zinc-900/12 sm:left-[87px] dark:bg-white/12"
+                  className="absolute top-4 bottom-4 left-[82px] w-px bg-zinc-900/12 sm:left-[102px] dark:bg-white/12"
                 />
                 {stops.map((stop, i) => {
+                  if (i < hiddenBefore) return null
                   const highlighted = i === boardingIndex
                   const passed = boardingIndex > 0 && i < boardingIndex
                   const major = MAJOR_STATIONS.has(stop.station)
@@ -312,6 +403,9 @@ export default function TrainDetail() {
                       : isLast
                         ? 'Ends here'
                         : ''
+                  const platform = stop.platform
+                    ? `${platformLabel(stop.platform)}${stop.side ? ` · ${sideShort(stop.side)}` : ''}`
+                    : ''
 
                   return (
                     <li key={`${stop.stationIndex}-${stop.minutes}-${i}`}>
@@ -319,15 +413,11 @@ export default function TrainDetail() {
                         to={`/s/${encodeURIComponent(stop.station)}`}
                         aria-current={highlighted ? 'true' : undefined}
                         aria-label={`${stop.time} ${titleCase(stop.station)}${stop.platform ? `, ${platformLabel(stop.platform)}` : ''} — view departures`}
-                        className={`grid min-h-[48px] grid-cols-[52px_20px_minmax(0,1fr)_auto_16px] items-center gap-2.5 px-3.5 py-2 transition-colors hover:bg-zinc-900/[0.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#d93a3e] sm:grid-cols-[60px_24px_minmax(0,1fr)_auto_18px] sm:px-5 dark:hover:bg-white/[0.03] ${
+                        className={`grid min-h-[48px] items-center gap-2.5 px-3.5 py-2 transition-colors hover:bg-zinc-900/[0.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#d93a3e] sm:px-5 dark:hover:bg-white/[0.03] ${timelineCols} ${
                           highlighted ? 'bg-[#d93a3e]/[0.08] dark:bg-[#d93a3e]/[0.14]' : ''
                         } ${passed ? 'opacity-55' : ''}`}
                       >
-                        <span
-                          className={`text-right font-mono text-[13.5px] font-bold tabular-nums sm:text-[14.5px] ${
-                            major ? 'text-emerald-700 dark:text-emerald-400' : ''
-                          }`}
-                        >
+                        <span className="text-right font-mono text-[13.5px] font-bold tabular-nums sm:text-[14.5px]">
                           {stop.time}
                         </span>
 
@@ -342,8 +432,8 @@ export default function TrainDetail() {
 
                         <span className="min-w-0">
                           <span
-                            className={`text-[14.5px] font-semibold sm:text-[15px] ${
-                              major ? 'text-emerald-700 dark:text-emerald-400' : ''
+                            className={`text-[14.5px] sm:text-[15px] ${
+                              major || highlighted ? 'font-extrabold' : 'font-medium'
                             }`}
                           >
                             {titleCase(stop.station)}
@@ -359,15 +449,22 @@ export default function TrainDetail() {
                               {tag}
                             </span>
                           )}
+                          {platform && (
+                            <span className="block font-mono text-[11.5px] font-semibold text-zinc-600 tabular-nums sm:hidden dark:text-zinc-300">
+                              {platform}
+                            </span>
+                          )}
                         </span>
 
-                        <span className="font-mono text-xs font-semibold text-zinc-600 tabular-nums dark:text-zinc-300">
-                          {stop.platform
-                            ? `${platformLabel(stop.platform)}${stop.side ? ` · ${sideShort(stop.side)}` : ''}`
-                            : ''}
+                        <span className="hidden text-right font-mono text-xs font-semibold text-zinc-600 tabular-nums sm:block dark:text-zinc-300">
+                          {platform}
                         </span>
 
-                        <ChevronRight aria-hidden="true" className="h-4 w-4 text-zinc-400/70" />
+                        {trackable && (
+                          <span aria-hidden="true" className="text-right text-zinc-400 dark:text-zinc-500">
+                            —
+                          </span>
+                        )}
                       </Link>
                     </li>
                   )

@@ -39,6 +39,8 @@ export interface RawDeparture {
   note: string
   pf: string
   side: string
+  /** Station index of the next stop on this line; null at the last stop. */
+  nx?: number | null
 }
 export interface RawDeparturesFile {
   line: string
@@ -78,6 +80,7 @@ export interface Departure {
   note: string
   platform: string
   side: string
+  nextIndex: number | null
 }
 export interface DeparturesFile {
   line: string

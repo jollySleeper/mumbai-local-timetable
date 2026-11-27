@@ -1,6 +1,6 @@
 import type { FavRoute } from './favourites'
-import { titleCase } from './format'
-import type { LineInfo } from './types'
+import { lineShortName, titleCase } from './format'
+import type { Departure, LineInfo } from './types'
 
 // Unified stations: merge line-stations by raw station name so Andheri is one
 // station with W/H/MM1 instances. Weekday/weekend variant datasets (MM1WD/MM1WE
@@ -18,6 +18,8 @@ export interface StationInstance {
   terminalA: string
   terminalB: string
   badge: string
+  /** Station name -> index on this line (shared by every instance of the line). */
+  stationsByName: ReadonlyMap<string, number>
 }
 
 export interface UnifiedStation {
@@ -37,6 +39,11 @@ const VARIANTS: Record<string, { family: string; kind: 'WD' | 'WE' }> = {
 
 export function badgeFor(lineCode: string): string {
   return VARIANTS[lineCode]?.family ?? lineCode
+}
+
+/** Metro and monorail lines: no train numbers and no live running status. */
+export function isMetroLine(lineCode: string): boolean {
+  return /^(MM|MONO|NMM)/.test(lineCode)
 }
 
 /** IST weekend (Sat/Sun) via Intl, never device-local day for schedule choice. */
@@ -75,6 +82,7 @@ export function mergeStations(lines: LineInfo[], weekend: boolean = isWeekendIST
     const termB = lastSt?.name ?? ''
     const firstIndex = firstSt?.index ?? 0
     const lastIndex = lastSt?.index ?? Math.max(0, line.stations.length - 1)
+    const stationsByName = new Map(line.stations.map((s) => [s.name, s.index]))
     for (const st of line.stations) {
       const inst: StationInstance = {
         lineCode: line.code,
@@ -87,6 +95,7 @@ export function mergeStations(lines: LineInfo[], weekend: boolean = isWeekendIST
         terminalA: termA,
         terminalB: termB,
         badge: badgeFor(line.code),
+        stationsByName,
       }
       const arr = map.get(st.name) ?? []
       arr.push(inst)
@@ -118,99 +127,170 @@ export function clusterSlug(cluster: string): string {
   return cluster.toLowerCase().replace(/[^a-z0-9]+/g, '-')
 }
 
+// A suburban train whose destination is also on a busier line at this station
+// travels with that line's direction: a Harbour train from Andheri to Goregaon
+// belongs with Western trains towards Virar, not under Harbour's "Panvel" side.
+// DVP before DPR so Panvel shows one Diva side and one Roha side, not two each.
+const LINE_PRIORITY = ['W', 'C', 'H', 'T', 'DVP', 'DPR']
+
+function linePriority(lineCode: string): number {
+  const i = LINE_PRIORITY.indexOf(lineCode)
+  return i === -1 ? LINE_PRIORITY.length : i
+}
+
+function byLinePriority(a: StationInstance, b: StationInstance): number {
+  return linePriority(a.lineCode) - linePriority(b.lineCode)
+}
+
+function headerFor(instance: StationInstance, dir: 'A' | 'B'): string {
+  return dir === 'A' ? instance.headerA : instance.headerB
+}
+
+/** Cluster for travelling from `instance` towards the station at `index` on the same line. */
+function clusterTowards(instance: StationInstance, index: number): string {
+  return clusterOf(headerFor(instance, index < instance.stationIndex ? 'A' : 'B'))
+}
+
+export interface StationDeparture extends Departure {
+  lineCode: string
+  instanceIndex: number
+}
+
+type ClusterInput = Pick<StationDeparture, 'lineCode' | 'destination' | 'destinationIndex' | 'nextIndex'>
+
+/**
+ * Direction cluster of a departure at this station, or null if it terminates
+ * here. Travel direction comes from the next stop rather than the destination
+ * index: Harbour lists Goregaon (17) between Andheri (14) and Kurla (20), so a
+ * destination-index comparison files Andheri -> Goregaon trains under Panvel.
+ */
+export function departureCluster(station: UnifiedStation, dep: ClusterInput): string | null {
+  const own = station.instances.find((i) => i.lineCode === dep.lineCode)
+  if (!own || dep.destination === station.name) return null
+  let cluster = clusterTowards(own, dep.nextIndex ?? dep.destinationIndex)
+  if (isMetroLine(own.lineCode)) return cluster
+  let best = linePriority(own.lineCode)
+  for (const other of station.instances) {
+    if (other.lineCode === own.lineCode || isMetroLine(other.lineCode)) continue
+    const destIndex = other.stationsByName.get(dep.destination)
+    if (destIndex === undefined || linePriority(other.lineCode) >= best) continue
+    best = linePriority(other.lineCode)
+    cluster = clusterTowards(other, destIndex)
+  }
+  return cluster
+}
+
 export interface DirectionGroup {
   cluster: string
   slug: string
+  /** Main destinations actually served, e.g. "Churchgate · CSMT · Panvel". */
   label: string
-  directions: { instance: StationInstance; dir: 'A' | 'B' }[]
+  /** Tab and list title: "Towards …", or "Metro 1 → Ghatkopar" for metro-only groups. */
+  title: string
+  badges: string[]
+  lineCodes: string[]
+  metroOnly: boolean
+  /** Most frequent destination; the return-trip station when flipping a saved route. */
+  topDestination: string
+  departures: StationDeparture[]
 }
 
-/**
- * Clean human label parts for a header string, excluding `excludeStation` so
- * Andheri never says "Towards Panvel / Andheri / Goregaon".
- */
-function headerParts(header: string, excludeStation: string): string[] {
-  const ex = excludeStation.trim().toUpperCase()
-  const raw = header
+const LABEL_MIN_SHARE = 0.15
+const LABEL_MAX_NAMES = 3
+
+function headerNames(header: string): string[] {
+  return header
     .split(/[,/]/)
-    .map((p) => p.replace(/\.$/, '').trim())
+    .map((p) => p.replace(/\.$/, '').trim().toUpperCase())
     .filter(Boolean)
-  const filtered = raw.filter((p) => p.toUpperCase() !== ex)
-  const use = filtered.length > 0 ? filtered : raw
-  return use.map((p) => titleCase(p))
-}
-
-/** Destination groups for a station, merged by terminal cluster. */
-export function directionGroups(station: UnifiedStation): DirectionGroup[] {
-  const groups = new Map<string, DirectionGroup>()
-  const partsMap = new Map<string, Set<string>>()
-
-  const add = (instance: StationInstance, dir: 'A' | 'B') => {
-    const header = dir === 'A' ? instance.headerA : instance.headerB
-    const cluster = clusterOf(header)
-    const slug = clusterSlug(cluster)
-    let set = partsMap.get(slug)
-    if (!set) {
-      set = new Set<string>()
-      partsMap.set(slug, set)
-    }
-    for (const part of headerParts(header, station.name)) {
-      set.add(part)
-    }
-    const label = [...set].join(' & ')
-    const existing = groups.get(slug)
-    if (!existing) {
-      groups.set(slug, { cluster, slug, label, directions: [{ instance, dir }] })
-    } else {
-      existing.label = label
-      existing.directions.push({ instance, dir })
-    }
-  }
-
-  for (const inst of station.instances) {
-    if (inst.stationIndex > inst.firstIndex) add(inst, 'A')
-    if (inst.stationIndex < inst.lastIndex) add(inst, 'B')
-  }
-  return [...groups.values()]
-}
-
-/** Cluster a departure belongs to from one station instance, or null if it terminates there. */
-export function departureCluster(instance: StationInstance, destIndex: number): string | null {
-  if (destIndex === instance.stationIndex) return null
-  const header = destIndex < instance.stationIndex ? instance.headerA : instance.headerB
-  return clusterOf(header)
 }
 
 /**
- * Compute a sensible return commute target for a saved route:
- * e.g. Andheri -> CSMT & Churchgate flips to Churchgate (or CSMT) heading back
- * along the opposite corridor; Virar -> Churchgate flips to Churchgate -> Virar.
+ * Destinations worth naming in a group label, most frequent first: those with
+ * a meaningful share of departures, plus line terminals and header names even
+ * when rare (Andheri's south group names CSMT and Panvel, not only Churchgate).
+ */
+function labelDestinations(station: UnifiedStation, deps: StationDeparture[]): string[] {
+  const counts = new Map<string, number>()
+  for (const d of deps) counts.set(d.destination, (counts.get(d.destination) ?? 0) + 1)
+  const lineCodes = new Set(deps.map((d) => d.lineCode))
+  const terminals = new Set<string>()
+  for (const inst of station.instances) {
+    if (!lineCodes.has(inst.lineCode)) continue
+    for (const name of [...headerNames(inst.headerA), ...headerNames(inst.headerB), inst.terminalA, inst.terminalB]) {
+      terminals.add(name)
+    }
+  }
+  const ranked = [...counts.entries()]
+    .filter(([name]) => name !== station.name)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  const named = ranked.filter(([name, n]) => n / deps.length >= LABEL_MIN_SHARE || terminals.has(name))
+  return (named.length > 0 ? named : ranked).slice(0, LABEL_MAX_NAMES).map(([name]) => name)
+}
+
+/**
+ * Destination groups for a station, built from the departures it actually
+ * has (boardable, deduped). Groups with no departures are dropped; order
+ * follows the station's lines, busiest corridor first.
+ */
+export function directionGroups(station: UnifiedStation, deps: StationDeparture[]): DirectionGroup[] {
+  const order: string[] = []
+  for (const inst of [...station.instances].sort(byLinePriority)) {
+    if (inst.stationIndex > inst.firstIndex) order.push(clusterOf(inst.headerA))
+    if (inst.stationIndex < inst.lastIndex) order.push(clusterOf(inst.headerB))
+  }
+
+  const byCluster = new Map<string, StationDeparture[]>()
+  for (const d of deps) {
+    const cluster = departureCluster(station, d)
+    if (!cluster) continue
+    const list = byCluster.get(cluster)
+    if (list) list.push(d)
+    else byCluster.set(cluster, [d])
+  }
+
+  return [...new Set([...order, ...byCluster.keys()])]
+    .filter((cluster) => byCluster.has(cluster))
+    .map((cluster) => {
+      const departures = byCluster.get(cluster) ?? []
+      const destinations = labelDestinations(station, departures)
+      const label = destinations.map((d) => titleCase(d)).join(' · ')
+      const lineCodes = [...new Set(departures.map((d) => d.lineCode))]
+      const metroOnly = lineCodes.every(isMetroLine)
+      const metroNames = [...new Set(lineCodes.map(lineShortName))]
+      const title = metroOnly && metroNames.length === 1 ? `${metroNames[0]} → ${label}` : `Towards ${label}`
+      return {
+        cluster,
+        slug: clusterSlug(cluster),
+        label,
+        title,
+        badges: [...new Set(lineCodes.map(badgeFor))],
+        lineCodes,
+        metroOnly,
+        topDestination: destinations[0] ?? '',
+        departures,
+      }
+    })
+}
+
+/**
+ * Return trip for a saved route: board at the group's most frequent
+ * destination, heading back towards the saved station on the same kind of
+ * line (Andheri → Churchgate flips to Churchgate towards Andheri).
  */
 export function findReturnRoute(
   unified: UnifiedStation[],
   fav: FavRoute,
-): { stationName: string; slug: string; label: string } | null {
-  const originSt = unified.find((s) => s.name === fav.stationName)
-  if (!originSt) return null
-  const group = directionGroups(originSt).find((g) => g.slug === fav.slug)
-  if (!group || group.directions.length === 0) return null
-
-  const primary = group.directions[0]
-  const termName = primary.dir === 'A' ? primary.instance.terminalA : primary.instance.terminalB
-  const termStation = unified.find((s) => s.name === termName)
-  if (termStation && termStation.name !== fav.stationName) {
-    const termGroups = directionGroups(termStation)
-    const back =
-      termGroups.find((tg) =>
-        tg.directions.some(
-          (d) => d.instance.lineCode === primary.instance.lineCode && d.dir !== primary.dir,
-        ),
-      ) ?? termGroups[0]
-    if (back) {
-      return { stationName: termStation.name, slug: back.slug, label: back.label }
-    }
-  }
-
-  const other = directionGroups(originSt).find((g) => g.slug !== fav.slug)
-  return other ? { stationName: originSt.name, slug: other.slug, label: other.label } : null
+  group: Pick<DirectionGroup, 'topDestination' | 'lineCodes'>,
+): { stationName: string; slug: string } | null {
+  if (!group.topDestination || group.topDestination === fav.stationName) return null
+  const target = unified.find((s) => s.name === group.topDestination)
+  if (!target) return null
+  const sameLine = (i: StationInstance) => (group.lineCodes.includes(i.lineCode) ? 0 : 1)
+  const line = target.instances
+    .filter((i) => i.stationsByName.has(fav.stationName))
+    .sort((a, b) => sameLine(a) - sameLine(b) || byLinePriority(a, b))[0]
+  const originIndex = line?.stationsByName.get(fav.stationName)
+  if (!line || originIndex === undefined) return null
+  return { stationName: target.name, slug: clusterSlug(clusterTowards(line, originIndex)) }
 }

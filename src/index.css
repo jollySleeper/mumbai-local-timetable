@@ -112,6 +112,25 @@ html {
   color: inherit;
 }
 
+/* Data-source pill: neutral until live running status is connected. */
+.nf-source {
+  background: rgba(24, 24, 27, 0.04);
+  border: 1px solid rgba(24, 24, 27, 0.1);
+}
+.dark .nf-source {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+/* Dashed ring marking space reserved for live information. */
+.nf-ring {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 9999px;
+  border: 1.5px dashed currentColor;
+}
+
 /* Selected primary accent with gentle crimson glow. */
 .nf-glow-accent {
   box-shadow: 0 0 0 1px rgba(217, 58, 62, 0.42), 0 4px 18px rgba(217, 58, 62, 0.32);

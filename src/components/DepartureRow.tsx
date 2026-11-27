@@ -1,46 +1,42 @@
 import { Link } from 'react-router-dom'
 import type { BoardDeparture } from '../lib/board'
-import { patternLabel, platformLabel, titleCase } from '../lib/format'
+import { lineShortName, patternLabel, platformLabel, titleCase } from '../lib/format'
 import { sideShort } from '../lib/major'
+import { isMetroLine } from '../lib/stations'
 import { formatMinutes } from '../lib/time'
+import { LivePlaceholder } from './LiveStatus'
 import NoteChips, { isAC } from './NoteChips'
 
 export type MergedBoardDeparture = BoardDeparture & { lineCode: string; instanceIndex: number }
 
-const LINE_QUALIFIER: Record<string, string> = {
-  H: 'Harbour',
-  T: 'Trans-Harbour',
-  U: 'Uran',
-  MM1WD: 'Metro 1',
-  MM1WE: 'Metro 1',
-  MM3WD: 'Metro 3',
-  MM3WE: 'Metro 3',
-  MONO1: 'Monorail',
-  MONO1WE: 'Monorail',
-}
+// Western and Central are the default reading at their stations; other lines
+// are named on shared boards so a Harbour train at Andheri is recognisable.
+const UNQUALIFIED_LINES = new Set(['W', 'C'])
 
 export default function DepartureRow({
   dep,
   stationName,
   multiLineBoard = false,
-  relative,
+  countdown,
   nextScheduled = false,
+  livePlaceholder = false,
 }: {
   dep: MergedBoardDeparture
   stationName: string
   multiLineBoard?: boolean
-  relative: string
+  countdown: string
   nextScheduled?: boolean
+  livePlaceholder?: boolean
 }) {
   const [trainLine, seq] = dep.trainId.split(':')
-  const label = patternLabel(dep.pattern)
+  const label = isMetroLine(dep.lineCode) ? '' : patternLabel(dep.pattern)
   const isFast = label === 'Fast'
   const rawPat = dep.pattern.trim()
   const fastBadgeText = isFast && rawPat !== 'F' ? `Fast · ${rawPat}` : 'Fast'
   const ac = isAC(dep.note)
   const startsHere = dep.origin === stationName
   const doorSide = sideShort(dep.side)
-  const lineHint = multiLineBoard ? LINE_QUALIFIER[dep.lineCode] : undefined
+  const lineHint = multiLineBoard && !UNQUALIFIED_LINES.has(dep.lineCode) ? lineShortName(dep.lineCode) : undefined
 
   return (
     <li>
@@ -53,21 +49,19 @@ export default function DepartureRow({
         }`}
         aria-label={`${formatMinutes(dep.minutes)} to ${titleCase(dep.destination)}${dep.trainNumber ? `, train ${dep.trainNumber}` : ''}${startsHere ? ', starts here' : ''}${nextScheduled ? ', next scheduled' : ''}`}
       >
-        {/* Time + relative countdown */}
         <span className="shrink-0">
           <span className="block font-mono text-[17.5px] leading-tight font-bold tracking-tight tabular-nums sm:text-[19px]">
             {formatMinutes(dep.minutes)}
           </span>
           {dep.tomorrow ? (
             <span className="block text-[11px] text-zinc-500 dark:text-zinc-400">tomorrow</span>
-          ) : relative ? (
+          ) : countdown ? (
             <span className="block text-[11.5px] font-semibold text-emerald-700 dark:text-emerald-400">
-              {relative}
+              {countdown}
             </span>
           ) : null}
         </span>
 
-        {/* Destination + restrained semantic pills + origin-destination line */}
         <span className="min-w-0">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="text-[15.5px] font-semibold sm:text-base">{titleCase(dep.destination)}</span>
@@ -96,9 +90,9 @@ export default function DepartureRow({
             {titleCase(dep.origin)} — {titleCase(dep.destination)}
             {lineHint ? ` · ${lineHint}` : ''}
           </span>
+          {livePlaceholder && <LivePlaceholder />}
         </span>
 
-        {/* Platform + Door Side */}
         {dep.platform ? (
           <span className="shrink-0 text-right">
             <span className="block font-mono text-base leading-tight font-bold text-[#3659d6] tabular-nums sm:text-[17.5px] dark:text-[#7da0ff]">
