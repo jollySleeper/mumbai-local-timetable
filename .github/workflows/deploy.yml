@@ -66,7 +66,7 @@ jobs:
         run: |
           DEPLOYED=$(curl -fs "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data/meta.json" | python3 -c "import json,sys; print(json.load(sys.stdin).get('version','none'))" 2>/dev/null || echo "none")
           echo "deployed=$DEPLOYED"
-          curl -fsSL "https://cdn.mobond.com/mi/mumbaidb.zip" -o /tmp/mumbaidb.zip
+          curl -fsSL --retry 4 --retry-delay 3 --retry-all-errors --connect-timeout 20 "https://cdn.mobond.com/mi/mumbaidb.zip" -o /tmp/mumbaidb.zip || python3 -c "import urllib.request; urllib.request.urlretrieve('https://cdn.mobond.com/mi/mumbaidb.zip', '/tmp/mumbaidb.zip')"
           UPSTREAM=$(python3 -c "import zipfile; print(zipfile.ZipFile('/tmp/mumbaidb.zip').read('version.txt').decode().strip())")
           echo "upstream=$UPSTREAM"
           echo "upstream=$UPSTREAM" >> "$GITHUB_OUTPUT"
