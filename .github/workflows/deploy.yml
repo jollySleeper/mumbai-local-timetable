@@ -157,6 +157,11 @@ jobs:
         if: steps.check.outputs.should_deploy == 'true'
         with:
           path: prod-src/dist
+      # The run's artifact list can lag the upload by a few seconds and
+      # deploy-pages doesn't retry, failing with "Found 0 artifact(s)".
+      - name: Wait for the artifact to be listed
+        if: steps.check.outputs.should_deploy == 'true'
+        run: sleep 15
       - id: deployment
         uses: actions/deploy-pages@v4
         if: steps.check.outputs.should_deploy == 'true'
