@@ -1,10 +1,22 @@
 name: Deploy
 
+# Production (root) + Staging (/staging/) + Staging v2 (/staging-v2/) +
+# Staging v3 (/staging-v3/) are deployed together in ONE GitHub Pages artifact,
+# because a repo gets one site:
+# - /            <- main branch
+# - /staging/    <- staging branch
+# - /staging-v2/ <- staging-v2 branch
+# - /staging-v3/ <- staging-v3 branch
+# Every deploy rebuilds all active environments so none wipes another.
+# The root 404.html routes deep links to the right environment's app shell.
+
 on:
   schedule:
     # Mondays ~08:47 IST — deliberately off-the-hour
     - cron: '17 3 * * 1'
   workflow_dispatch:
+  push:
+    branches: [staging, staging-v2, staging-v3]
 
 permissions:
   pages: write
@@ -21,11 +33,41 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout production (main)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: prod-src
+
+      - name: Checkout staging (staging branch, if it exists)
+        id: staging_co
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: staging
+          path: staging-src
+
+      - name: Checkout staging-v2 (staging-v2 branch, if it exists)
+        id: staging_v2_co
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: staging-v2
+          path: staging-v2-src
+
+      - name: Checkout staging-v3 (staging-v3 branch, if it exists)
+        id: staging_v3_co
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: staging-v3
+          path: staging-v3-src
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: prod-src/package-lock.json
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -35,7 +77,7 @@ jobs:
         run: |
           DEPLOYED=$(curl -fs "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data/meta.json" | python3 -c "import json,sys; print(json.load(sys.stdin).get('version','none'))" 2>/dev/null || echo "none")
           echo "deployed=$DEPLOYED"
-          curl -fsSL "https://cdn.mobond.com/mi/mumbaidb.zip" -o /tmp/mumbaidb.zip
+          curl -fsSL --retry 4 --retry-delay 3 --retry-all-errors --connect-timeout 20 "https://cdn.mobond.com/mi/mumbaidb.zip" -o /tmp/mumbaidb.zip || python3 -c "import urllib.request; urllib.request.urlretrieve('https://cdn.mobond.com/mi/mumbaidb.zip', '/tmp/mumbaidb.zip')"
           UPSTREAM=$(python3 -c "import zipfile; print(zipfile.ZipFile('/tmp/mumbaidb.zip').read('version.txt').decode().strip())")
           echo "upstream=$UPSTREAM"
           echo "upstream=$UPSTREAM" >> "$GITHUB_OUTPUT"
@@ -46,24 +88,83 @@ jobs:
             echo "should_deploy=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Generate timetable data
+      - name: Generate timetable data (prod + staging + staging-v2 + staging-v3)
         if: steps.check.outputs.should_deploy == 'true'
-        run: python3 pipeline/build_data.py --zip /tmp/mumbaidb.zip --out public/data
+        run: |
+          python3 prod-src/pipeline/build_data.py --zip /tmp/mumbaidb.zip --out prod-src/public/data
+          if [ "${{ steps.staging_co.outcome }}" = "success" ]; then
+            python3 staging-src/pipeline/build_data.py --zip /tmp/mumbaidb.zip --out staging-src/public/data
+          fi
+          if [ "${{ steps.staging_v2_co.outcome }}" = "success" ]; then
+            python3 staging-v2-src/pipeline/build_data.py --zip /tmp/mumbaidb.zip --out staging-v2-src/public/data
+          fi
+          if [ "${{ steps.staging_v3_co.outcome }}" = "success" ]; then
+            python3 staging-v3-src/pipeline/build_data.py --zip /tmp/mumbaidb.zip --out staging-v3-src/public/data
+          fi
 
-      - name: Build
+      - name: Build production (site root, from main)
         if: steps.check.outputs.should_deploy == 'true'
+        working-directory: prod-src
         env:
           VITE_BASE: /${{ github.event.repository.name }}/
         run: |
           npm ci
           npm run build
 
+      - name: Build staging (site /staging/, from staging branch)
+        if: steps.check.outputs.should_deploy == 'true' && steps.staging_co.outcome == 'success'
+        working-directory: staging-src
+        env:
+          VITE_BASE: /${{ github.event.repository.name }}/staging/
+        run: |
+          npm ci
+          npm run build
+          mkdir -p ../prod-src/dist/staging
+          cp -r dist/. ../prod-src/dist/staging/
+
+      - name: Build staging-v2 (site /staging-v2/, from staging-v2 branch)
+        if: steps.check.outputs.should_deploy == 'true' && steps.staging_v2_co.outcome == 'success'
+        working-directory: staging-v2-src
+        env:
+          VITE_BASE: /${{ github.event.repository.name }}/staging-v2/
+        run: |
+          npm ci
+          npm run build
+          mkdir -p ../prod-src/dist/staging-v2
+          cp -r dist/. ../prod-src/dist/staging-v2/
+
+      - name: Build staging-v3 (site /staging-v3/, from staging-v3 branch)
+        if: steps.check.outputs.should_deploy == 'true' && steps.staging_v3_co.outcome == 'success'
+        working-directory: staging-v3-src
+        env:
+          VITE_BASE: /${{ github.event.repository.name }}/staging-v3/
+        run: |
+          npm ci
+          npm run build
+          mkdir -p ../prod-src/dist/staging-v3
+          cp -r dist/. ../prod-src/dist/staging-v3/
+
+      - name: Root 404 router (deep links into any environment)
+        if: steps.check.outputs.should_deploy == 'true'
+        run: |
+          for src in prod-src staging-v3-src; do
+            if [ -f "$src/deploy/pages-404.html" ]; then
+              cp "$src/deploy/pages-404.html" prod-src/dist/404.html
+              break
+            fi
+          done
+
       - uses: actions/configure-pages@v5
         if: steps.check.outputs.should_deploy == 'true'
       - uses: actions/upload-pages-artifact@v3
         if: steps.check.outputs.should_deploy == 'true'
         with:
-          path: dist
+          path: prod-src/dist
+      # The run's artifact list can lag the upload by a few seconds and
+      # deploy-pages doesn't retry, failing with "Found 0 artifact(s)".
+      - name: Wait for the artifact to be listed
+        if: steps.check.outputs.should_deploy == 'true'
+        run: sleep 15
       - id: deployment
         uses: actions/deploy-pages@v4
         if: steps.check.outputs.should_deploy == 'true'

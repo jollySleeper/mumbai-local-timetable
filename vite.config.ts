@@ -3,9 +3,11 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
+const base = process.env.VITE_BASE ?? '/mumbai-local-timetable/'
+
 // https://vite.dev/config/
 export default defineConfig({
-  base: process.env.VITE_BASE ?? '/mumbai-local-timetable/',
+  base,
   plugins: [
     react(),
     tailwindcss(),
@@ -29,6 +31,9 @@ export default defineConfig({
         // Precache only the app shell; never the thousands of data shards.
         globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
         globIgnores: ['**/data/**'],
+        // The production worker's scope also covers the staging sites served
+        // under it; without this it answers their navigations with its own shell.
+        navigateFallbackDenylist: [new RegExp(`^${base}staging`)],
         runtimeCaching: [
           {
             urlPattern: /\/data\/(stations|train-index|meta)\.json$/,
