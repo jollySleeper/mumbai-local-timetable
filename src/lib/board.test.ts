@@ -49,6 +49,7 @@ describe('departingTrains + applyBoardFilters (v2)', () => {
     expect(applyBoardFilters(all, { originatingFrom: 'VIRAR' })).toEqual([a, c])
     expect(applyBoardFilters(all, { terminatingAt: 'CHURCHGATE' })).toEqual([a, b])
     expect(applyBoardFilters(all, { originatingFrom: 'VIRAR', terminatingAt: 'CHURCHGATE' })).toEqual([a])
+    expect(applyBoardFilters(all, { startsAt: 'BORIVALI' })).toEqual([b])
     expect(applyBoardFilters(all, { pattern: 'AC' })).toEqual([b])
     expect(applyBoardFilters(all, { pattern: 'FAST' })).toEqual([a])
   })

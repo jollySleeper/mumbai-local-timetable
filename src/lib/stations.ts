@@ -1,19 +1,22 @@
+import type { FavRoute } from './favourites'
 import { titleCase } from './format'
 import type { LineInfo } from './types'
 
-// Unified stations (redesign v2): merge line-stations by raw station name so
-// Andheri is one station with W/H/MM1 instances, like m-Indicator.
-// Weekday/weekend variant datasets (MM1WD/MM1WE etc.) are NOT both shown:
-// the active variant for today is picked (spec §2.3.3 datasets stay separate
-// on disk; only one is ever displayed at a time).
+// Unified stations: merge line-stations by raw station name so Andheri is one
+// station with W/H/MM1 instances. Weekday/weekend variant datasets (MM1WD/MM1WE
+// etc.) stay separate on disk (spec §2.3.3), with the active variant for the
+// current IST day picked for display.
 
 export interface StationInstance {
   lineCode: string
   lineName: string
   stationIndex: number
-  stationCount: number
+  firstIndex: number
+  lastIndex: number
   headerA: string
   headerB: string
+  terminalA: string
+  terminalB: string
   badge: string
 }
 
@@ -56,10 +59,9 @@ function activeInstances(instances: StationInstance[], weekend: boolean): Statio
     }
   }
   const picked: StationInstance[] = []
-  for (const [family, arr] of byFamily) {
+  for (const [, arr] of byFamily) {
     const want = weekend ? 'WE' : 'WD'
     picked.push(arr.find((i) => VARIANTS[i.lineCode].kind === want) ?? arr[0])
-    void family
   }
   return [...passthrough, ...picked]
 }
@@ -67,14 +69,23 @@ function activeInstances(instances: StationInstance[], weekend: boolean): Statio
 export function mergeStations(lines: LineInfo[], weekend: boolean = isWeekendIST()): UnifiedStation[] {
   const map = new Map<string, StationInstance[]>()
   for (const line of lines) {
+    const firstSt = line.stations[0]
+    const lastSt = line.stations[line.stations.length - 1]
+    const termA = firstSt?.name ?? ''
+    const termB = lastSt?.name ?? ''
+    const firstIndex = firstSt?.index ?? 0
+    const lastIndex = lastSt?.index ?? Math.max(0, line.stations.length - 1)
     for (const st of line.stations) {
       const inst: StationInstance = {
         lineCode: line.code,
         lineName: line.name,
         stationIndex: st.index,
-        stationCount: line.stations.length,
+        firstIndex,
+        lastIndex,
         headerA: line.headerA,
         headerB: line.headerB,
+        terminalA: termA,
+        terminalB: termB,
         badge: badgeFor(line.code),
       }
       const arr = map.get(st.name) ?? []
@@ -91,7 +102,6 @@ export function mergeStations(lines: LineInfo[], weekend: boolean = isWeekendIST
 }
 
 // --- Direction clusters -------------------------------------------------
-// A direction is identified by the cluster of the terminal it heads to.
 // Churchgate and CSMT are both the south Mumbai terminal cluster.
 
 const CLUSTER_ALIASES: Record<string, string> = {
@@ -115,38 +125,51 @@ export interface DirectionGroup {
   directions: { instance: StationInstance; dir: 'A' | 'B' }[]
 }
 
-function headerLabel(header: string): string {
-  return header
+/**
+ * Clean human label parts for a header string, excluding `excludeStation` so
+ * Andheri never says "Towards Panvel / Andheri / Goregaon".
+ */
+function headerParts(header: string, excludeStation: string): string[] {
+  const ex = excludeStation.trim().toUpperCase()
+  const raw = header
     .split(/[,/]/)
-    .map((p) => titleCase(p.trim()))
+    .map((p) => p.replace(/\.$/, '').trim())
     .filter(Boolean)
-    .join(' / ')
+  const filtered = raw.filter((p) => p.toUpperCase() !== ex)
+  const use = filtered.length > 0 ? filtered : raw
+  return use.map((p) => titleCase(p))
 }
 
-/** Destination groups for the station expansion, merged by terminal cluster. */
+/** Destination groups for a station, merged by terminal cluster. */
 export function directionGroups(station: UnifiedStation): DirectionGroup[] {
   const groups = new Map<string, DirectionGroup>()
+  const partsMap = new Map<string, Set<string>>()
+
   const add = (instance: StationInstance, dir: 'A' | 'B') => {
     const header = dir === 'A' ? instance.headerA : instance.headerB
     const cluster = clusterOf(header)
     const slug = clusterSlug(cluster)
-    let g = groups.get(slug)
-    if (!g) {
-      g = { cluster, slug, label: headerLabel(header), directions: [] }
-      groups.set(slug, g)
-    } else {
-      // Merge labels, e.g. SOUTH -> "Churchgate / CSMT"
-      const parts = new Set(g.label.split(' / '))
-      headerLabel(header)
-        .split(' / ')
-        .forEach((p) => parts.add(p))
-      g.label = [...parts].join(' / ')
+    let set = partsMap.get(slug)
+    if (!set) {
+      set = new Set<string>()
+      partsMap.set(slug, set)
     }
-    g.directions.push({ instance, dir })
+    for (const part of headerParts(header, station.name)) {
+      set.add(part)
+    }
+    const label = [...set].join(' & ')
+    const existing = groups.get(slug)
+    if (!existing) {
+      groups.set(slug, { cluster, slug, label, directions: [{ instance, dir }] })
+    } else {
+      existing.label = label
+      existing.directions.push({ instance, dir })
+    }
   }
+
   for (const inst of station.instances) {
-    if (inst.stationIndex > 0) add(inst, 'A')
-    if (inst.stationIndex < inst.stationCount - 1) add(inst, 'B')
+    if (inst.stationIndex > inst.firstIndex) add(inst, 'A')
+    if (inst.stationIndex < inst.lastIndex) add(inst, 'B')
   }
   return [...groups.values()]
 }
@@ -156,4 +179,38 @@ export function departureCluster(instance: StationInstance, destIndex: number): 
   if (destIndex === instance.stationIndex) return null
   const header = destIndex < instance.stationIndex ? instance.headerA : instance.headerB
   return clusterOf(header)
+}
+
+/**
+ * Compute a sensible return commute target for a saved route:
+ * e.g. Andheri -> CSMT & Churchgate flips to Churchgate (or CSMT) heading back
+ * along the opposite corridor; Virar -> Churchgate flips to Churchgate -> Virar.
+ */
+export function findReturnRoute(
+  unified: UnifiedStation[],
+  fav: FavRoute,
+): { stationName: string; slug: string; label: string } | null {
+  const originSt = unified.find((s) => s.name === fav.stationName)
+  if (!originSt) return null
+  const group = directionGroups(originSt).find((g) => g.slug === fav.slug)
+  if (!group || group.directions.length === 0) return null
+
+  const primary = group.directions[0]
+  const termName = primary.dir === 'A' ? primary.instance.terminalA : primary.instance.terminalB
+  const termStation = unified.find((s) => s.name === termName)
+  if (termStation && termStation.name !== fav.stationName) {
+    const termGroups = directionGroups(termStation)
+    const back =
+      termGroups.find((tg) =>
+        tg.directions.some(
+          (d) => d.instance.lineCode === primary.instance.lineCode && d.dir !== primary.dir,
+        ),
+      ) ?? termGroups[0]
+    if (back) {
+      return { stationName: termStation.name, slug: back.slug, label: back.label }
+    }
+  }
+
+  const other = directionGroups(originSt).find((g) => g.slug !== fav.slug)
+  return other ? { stationName: originSt.name, slug: other.slug, label: other.label } : null
 }

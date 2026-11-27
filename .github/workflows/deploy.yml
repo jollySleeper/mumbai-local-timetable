@@ -1,10 +1,11 @@
 name: Deploy
 
-# Production (root) + Staging (/staging/) are deployed together in ONE
-# GitHub Pages artifact, because a repo gets exactly one Pages site.
-# - root     <- main branch
-# - /staging <- staging branch (long-lived; merge PRs there first to test)
-# Every deploy rebuilds both, so neither environment can wipe the other.
+# Production (root) + Staging (/staging/) + Staging v2 (/staging-v2/) are
+# deployed together in ONE GitHub Pages artifact, because a repo gets one site:
+# - /            <- main branch
+# - /staging/    <- staging branch
+# - /staging-v2/ <- staging-v2 branch
+# Every deploy rebuilds all active environments so none wipes another.
 
 on:
   schedule:
@@ -12,7 +13,7 @@ on:
     - cron: '17 3 * * 1'
   workflow_dispatch:
   push:
-    branches: [staging]
+    branches: [staging, staging-v2]
 
 permissions:
   pages: write
@@ -43,6 +44,14 @@ jobs:
           ref: staging
           path: staging-src
 
+      - name: Checkout staging-v2 (staging-v2 branch, if it exists)
+        id: staging_v2_co
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: staging-v2
+          path: staging-v2-src
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -68,12 +77,15 @@ jobs:
             echo "should_deploy=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Generate timetable data (prod + staging)
+      - name: Generate timetable data (prod + staging + staging-v2)
         if: steps.check.outputs.should_deploy == 'true'
         run: |
           python3 prod-src/pipeline/build_data.py --zip /tmp/mumbaidb.zip --out prod-src/public/data
           if [ "${{ steps.staging_co.outcome }}" = "success" ]; then
             python3 staging-src/pipeline/build_data.py --zip /tmp/mumbaidb.zip --out staging-src/public/data
+          fi
+          if [ "${{ steps.staging_v2_co.outcome }}" = "success" ]; then
+            python3 staging-v2-src/pipeline/build_data.py --zip /tmp/mumbaidb.zip --out staging-v2-src/public/data
           fi
 
       - name: Build production (site root, from main)
@@ -95,6 +107,17 @@ jobs:
           npm run build
           mkdir -p ../prod-src/dist/staging
           cp -r dist/. ../prod-src/dist/staging/
+
+      - name: Build staging-v2 (site /staging-v2/, from staging-v2 branch)
+        if: steps.check.outputs.should_deploy == 'true' && steps.staging_v2_co.outcome == 'success'
+        working-directory: staging-v2-src
+        env:
+          VITE_BASE: /${{ github.event.repository.name }}/staging-v2/
+        run: |
+          npm ci
+          npm run build
+          mkdir -p ../prod-src/dist/staging-v2
+          cp -r dist/. ../prod-src/dist/staging-v2/
 
       - uses: actions/configure-pages@v5
         if: steps.check.outputs.should_deploy == 'true'

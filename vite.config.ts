@@ -15,8 +15,8 @@ export default defineConfig({
         name: 'Mumbai Local Timetable',
         short_name: 'Local Trains',
         display: 'standalone',
-        theme_color: '#b91c1c',
-        background_color: '#ffffff',
+        theme_color: '#0a0a10',
+        background_color: '#0a0a10',
         start_url: '.',
         scope: './',
         icons: [
@@ -27,7 +27,7 @@ export default defineConfig({
       },
       workbox: {
         // Precache only the app shell; never the thousands of data shards.
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,jpg,ico,webmanifest}'],
         globIgnores: ['**/data/**'],
         runtimeCaching: [
           {

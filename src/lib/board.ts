@@ -39,9 +39,10 @@ export function departingTrains<T extends { destination: string }>(deps: T[], st
  */
 export function applyBoardFilters<T extends { origin: string; destination: string; pattern: string; note: string }>(
   deps: T[],
-  opts: { originatingFrom?: string; terminatingAt?: string; pattern?: PatternFilter },
+  opts: { originatingFrom?: string; terminatingAt?: string; startsAt?: string; pattern?: PatternFilter },
 ): T[] {
   let out = deps
+  if (opts.startsAt) out = out.filter((d) => d.origin === opts.startsAt)
   if (opts.originatingFrom) out = out.filter((d) => d.origin === opts.originatingFrom)
   if (opts.terminatingAt) out = out.filter((d) => d.destination === opts.terminatingAt)
   if (opts.pattern && opts.pattern !== 'ALL') {

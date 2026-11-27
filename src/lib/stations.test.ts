@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clusterOf, directionGroups, mergeStations } from './stations'
+import { clusterOf, directionGroups, findReturnRoute, mergeStations } from './stations'
 import type { LineInfo } from './types'
 
 const lines: LineInfo[] = [
@@ -33,13 +33,30 @@ describe('mergeStations', () => {
 })
 
 describe('directionGroups', () => {
-  it('merges Churchgate and CSMT into the SOUTH cluster', () => {
-    const andheri = mergeStations(lines, false).find((s) => s.name === 'ANDHERI')!
+  it('merges Churchgate and CSMT into the SOUTH cluster and strips self-referencing station names', () => {
+    const all = mergeStations(lines, false)
+    const andheri = all.find((s) => s.name === 'ANDHERI')!
     const groups = directionGroups(andheri)
     const south = groups.find((g) => g.slug === 'south')!
     expect(south.label).toContain('Churchgate')
     expect(south.label).toContain('CSMT')
     expect(south.directions).toHaveLength(2)
+
+    const panvel = groups.find((g) => g.slug === 'panvel')!
+    expect(panvel.label).toBe('Panvel & Goregaon')
+    expect(panvel.label).not.toContain('Andheri')
     expect(clusterOf('VIRAR, DAHANU')).toBe('VIRAR')
+  })
+
+  it('finds a sensible return route from the opposite terminal', () => {
+    const all = mergeStations(lines, false)
+    const ret = findReturnRoute(all, {
+      stationName: 'ANDHERI',
+      cluster: 'SOUTH',
+      slug: 'south',
+      label: 'CSMT & Churchgate',
+    })
+    expect(ret).not.toBeNull()
+    expect(['CSMT', 'CHURCHGATE']).toContain(ret!.stationName)
   })
 })
