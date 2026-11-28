@@ -17,12 +17,12 @@ import { formatMinutes, nowMinutesIST } from '../lib/time'
 
 type Bar = 'NEXT' | 'FAST' | 'SLOW' | 'AC' | 'ALL'
 
-const BAR_LABELS: Record<Bar, { desk: string; mob: string }> = {
-  NEXT: { desk: 'Next trains', mob: 'Next' },
-  FAST: { desk: 'Fast', mob: 'Fast' },
-  SLOW: { desk: 'Slow', mob: 'Slow' },
-  AC: { desk: 'AC', mob: 'AC' },
-  ALL: { desk: 'Full day', mob: 'All' },
+const BAR_LABELS: Record<Bar, string> = {
+  NEXT: 'Next',
+  FAST: 'Fast',
+  SLOW: 'Slow',
+  AC: 'AC',
+  ALL: 'All',
 }
 
 const RAIL_BARS: Bar[] = ['NEXT', 'FAST', 'SLOW', 'AC', 'ALL']
@@ -315,23 +315,26 @@ function UnifiedBoard() {
       </button>
     )
 
-  const barChips = (compact: boolean) => (
-    <div className="flex flex-wrap gap-1.5" role="group" aria-label="Departure view">
+  // The same buttons in every placement; callers only choose the container.
+  const filterBar = (className: string) => (
+    <div role="group" aria-label="Departure filter" className={className}>
       {bars.map((value) => (
         <button
           key={value}
           type="button"
           aria-pressed={activeBar === value}
-          onClick={() => setBar(value)}
-          className={`rounded-full font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e] ${
-            compact ? 'min-h-[32px] px-3 text-[12px]' : 'min-h-[36px] px-3.5 text-xs'
-          } ${
+          onClick={() => {
+            setBar(value)
+            if (!hintSeen) dismissFilterHint()
+          }}
+          className={`flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border px-2.5 text-[13px] whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e] ${
             activeBar === value
-              ? accentButton
-              : 'border border-zinc-900/10 bg-white/60 text-zinc-700 hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-zinc-200 dark:hover:bg-white/10'
+              ? `${accentButton} font-bold`
+              : 'border-transparent font-semibold text-zinc-600 hover:bg-zinc-900/5 dark:text-zinc-300 dark:hover:bg-white/8'
           }`}
         >
-          {BAR_LABELS[value].desk}
+          <BarIcon bar={value} />
+          {BAR_LABELS[value]}
         </button>
       ))}
     </div>
@@ -452,7 +455,11 @@ function UnifiedBoard() {
           <div className="mt-3 h-[42px] border-b border-zinc-900/8 dark:border-white/8" />
         )}
 
-        <div className="hidden py-3 lg:block">{barChips(false)}</div>
+        <div className="hidden py-3 lg:block">
+          {filterBar(
+            'inline-flex gap-0.5 rounded-2xl border border-zinc-900/8 bg-zinc-900/[0.03] p-1 dark:border-white/8 dark:bg-white/[0.04]',
+          )}
+        </div>
         <div className="h-2.5 lg:hidden" />
       </div>
 
@@ -476,7 +483,7 @@ function UnifiedBoard() {
               {titleCase(stationName)}
             </span>
             <SourcePill untracked={untracked} short />
-            <span className="ml-auto hidden lg:block">{barChips(true)}</span>
+            <span className="ml-auto hidden lg:block">{filterBar('flex gap-0.5')}</span>
             <span className="ml-auto lg:ml-0" />
             {starButton(true)}
             {filterButton(true)}
@@ -584,29 +591,9 @@ function UnifiedBoard() {
             />
           </div>
         )}
-        <div
-          role="group"
-          aria-label="Mobile departure filter"
-          className={`nf-dock grid gap-0.5 rounded-[18px] p-1 ${metroOnly ? 'mx-auto max-w-[240px] grid-cols-2' : 'grid-cols-5'}`}
-        >
-          {bars.map((value) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={activeBar === value}
-              onClick={() => {
-                setBar(value)
-                if (!hintSeen) dismissFilterHint()
-              }}
-              className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-[13px] border text-[13px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e] ${
-                activeBar === value ? `${accentButton} font-bold` : 'border-transparent font-semibold text-zinc-600 dark:text-zinc-300'
-              }`}
-            >
-              <BarIcon bar={value} />
-              {BAR_LABELS[value].mob}
-            </button>
-          ))}
-        </div>
+        {filterBar(
+          `nf-dock grid gap-0.5 rounded-[18px] p-1 ${metroOnly ? 'mx-auto max-w-[240px] grid-cols-2' : 'grid-cols-5'}`,
+        )}
       </div>
     </main>
   )
