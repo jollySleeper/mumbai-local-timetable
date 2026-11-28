@@ -6,6 +6,7 @@ import { generalDaysLabel, runningDaysLabel, type DepartureService } from '../li
 import { isMetroLine } from '../lib/stations'
 import { formatMinutes } from '../lib/time'
 import { LivePlaceholder } from './LiveStatus'
+import { FastIcon } from './PatternIcons'
 
 export type MergedBoardDeparture = BoardDeparture & { lineCode: string; instanceIndex: number }
 
@@ -14,14 +15,6 @@ export type MergedBoardDeparture = BoardDeparture & { lineCode: string; instance
 const UNQUALIFIED_LINES = new Set(['W', 'C'])
 
 const ICON = 'h-3 w-3 shrink-0 fill-none stroke-current'
-
-function FastIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" className={ICON} strokeWidth={2.6} strokeLinecap="square">
-      <path d="m5 6 6 6-6 6M13 6l6 6-6 6" />
-    </svg>
-  )
-}
 
 function SnowIcon() {
   return (

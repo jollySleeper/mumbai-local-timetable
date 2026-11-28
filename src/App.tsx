@@ -5,9 +5,11 @@ import skylineDark from './assets/night-flare-skyline-dark.jpg'
 import skylineLight from './assets/night-flare-skyline-light.jpg'
 import TrainIcon from './components/TrainIcon'
 import UpdatePrompt from './components/UpdatePrompt'
+import { useHideOnScroll } from './hooks/useHideOnScroll'
 import { ensureCacheVersion } from './lib/cacheVersion'
 import { getMeta } from './lib/data'
 import { useFavourites } from './lib/favourites'
+import { NavHiddenContext } from './lib/navVisibility'
 import { useTheme, type ThemePref } from './lib/theme'
 import type { Meta } from './lib/types'
 import AppRoutes from './routes'
@@ -66,6 +68,8 @@ function Shell({ meta }: { meta: Meta | null }) {
             ? 'more'
             : 'stations'
 
+  const navHidden = useHideOnScroll(pathname.startsWith('/board/'))
+
   const isHeroRoute = pathname === '/'
   const showMobileBar = pathname === '/' || pathname.startsWith('/s/') || pathname === '/journey' || pathname === '/more'
 
@@ -83,8 +87,12 @@ function Shell({ meta }: { meta: Meta | null }) {
     }`
 
   const mobNavClass = (active: boolean) =>
-    `flex min-h-[54px] flex-col items-center justify-center gap-0.5 text-[11px] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#d93a3e] ${
-      active ? 'font-bold text-[#d93a3e]' : 'font-medium text-zinc-600 dark:text-zinc-300'
+    `flex min-h-[58px] flex-col items-center justify-center gap-[3px] text-[11px] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#d93a3e] ${
+      active ? 'font-bold text-zinc-950 dark:text-zinc-50' : 'font-medium text-zinc-600 dark:text-zinc-300'
+    }`
+  const mobNavPill = (active: boolean) =>
+    `flex h-[30px] w-[52px] items-center justify-center rounded-full ${
+      active ? 'bg-[#d93a3e]/11 text-[#d93a3e] dark:bg-[#f26d6d]/17 dark:text-[#f26d6d]' : ''
     }`
 
   return (
@@ -205,50 +213,64 @@ function Shell({ meta }: { meta: Meta | null }) {
         </div>
 
         <div className="relative z-10">
-          <AppRoutes />
+          <NavHiddenContext value={navHidden}>
+            <AppRoutes />
+          </NavHiddenContext>
         </div>
       </div>
 
-      {/* Persistent Mobile Bottom Navigation across every page */}
+      {/* Persistent Mobile Bottom Navigation across every page; slides away while scrolling down a board */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-900/8 bg-[#f7f4ee]/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden dark:border-white/10 dark:bg-[#0c0c13]/92"
+        className={`fixed inset-x-0 bottom-0 z-40 rounded-t-[22px] border border-b-0 border-zinc-900/10 bg-white pb-[env(safe-area-inset-bottom)] transition-[translate,box-shadow] duration-300 ease-out focus-within:translate-y-0 motion-reduce:transition-none lg:hidden dark:border-white/10 dark:bg-[#17171f] ${
+          navHidden
+            ? 'translate-y-full shadow-none'
+            : 'translate-y-0 shadow-[0_-10px_28px_rgba(24,24,27,0.07)] dark:shadow-[0_-12px_32px_rgba(0,0,0,0.55)]'
+        }`}
       >
-        <div className="grid grid-cols-5">
+        <div className="grid grid-cols-5 px-1">
           <Link to="/" onClick={scrollHome} className={mobNavClass(activeNav === 'stations')}>
-            <Rows3 aria-hidden="true" className="h-5 w-5" />
+            <span className={mobNavPill(activeNav === 'stations')}>
+              <Rows3 aria-hidden="true" className="h-5 w-5" />
+            </span>
             <span>Stations</span>
           </Link>
           <Link to="/journey" aria-label="Journey (coming soon)" className={mobNavClass(activeNav === 'journey')}>
-            <span className="relative">
+            <span className={`relative ${mobNavPill(activeNav === 'journey')}`}>
               <Route aria-hidden="true" className="h-5 w-5" />
-              <span className="absolute -top-1.5 left-[calc(100%-2px)] rounded-[5px] border border-zinc-900/10 bg-[#f7f4ee] px-1 text-[8px] leading-[13px] font-extrabold tracking-[0.04em] text-zinc-600 uppercase dark:border-white/12 dark:bg-[#16161e] dark:text-zinc-300">
+              <span className="absolute -top-1 left-[calc(50%+8px)] rounded-[5px] border border-zinc-900/10 bg-white px-1 text-[8px] leading-[13px] font-extrabold tracking-[0.04em] text-zinc-600 uppercase dark:border-white/12 dark:bg-[#17171f] dark:text-zinc-300">
                 Soon
               </span>
             </span>
             <span>Journey</span>
           </Link>
           <Link to="/?mode=train" className={mobNavClass(activeNav === 'train')}>
-            <TrainIcon className="h-5 w-5" />
+            <span className={mobNavPill(activeNav === 'train')}>
+              <TrainIcon className="h-5 w-5" />
+            </span>
             <span>Train No.</span>
           </Link>
           <Link to="/?mode=saved" className={mobNavClass(activeNav === 'saved')}>
-            <span className="relative">
-              <Star
-                aria-hidden="true"
-                className={`h-5 w-5 ${activeNav === 'saved' ? 'text-[#d93a3e]' : 'text-[#f5a524]'}`}
-                fill={favs.length > 0 ? 'currentColor' : 'none'}
-              />
-              {favs.length > 0 && (
-                <span className="absolute -top-1 -right-2.5 rounded-full bg-[#d93a3e] px-1 text-[9px] leading-tight font-bold text-white tabular-nums">
-                  {favs.length}
-                </span>
-              )}
+            <span className={mobNavPill(activeNav === 'saved')}>
+              <span className="relative">
+                <Star
+                  aria-hidden="true"
+                  className={`h-5 w-5 ${activeNav === 'saved' ? 'text-[#d93a3e] dark:text-[#f26d6d]' : 'text-[#f5a524]'}`}
+                  fill={favs.length > 0 ? 'currentColor' : 'none'}
+                />
+                {favs.length > 0 && (
+                  <span className="absolute -top-1 -right-2.5 rounded-full bg-[#d93a3e] px-1 text-[9px] leading-tight font-bold text-white tabular-nums">
+                    {favs.length}
+                  </span>
+                )}
+              </span>
             </span>
             <span>Saved</span>
           </Link>
           <Link to="/more" className={mobNavClass(activeNav === 'more')}>
-            <Ellipsis aria-hidden="true" className="h-5 w-5" />
+            <span className={mobNavPill(activeNav === 'more')}>
+              <Ellipsis aria-hidden="true" className="h-5 w-5" />
+            </span>
             <span>More</span>
           </Link>
         </div>

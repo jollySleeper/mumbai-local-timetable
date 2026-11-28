@@ -1,14 +1,16 @@
-import { ArrowLeft, Info, SlidersHorizontal, Star, X } from 'lucide-react'
+import { ArrowLeft, CalendarClock, CircleArrowRight, Info, SlidersHorizontal, Snowflake, Star, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import DepartureRow, { type MergedBoardDeparture } from '../components/DepartureRow'
 import { SourcePill } from '../components/LiveStatus'
+import { FastIcon, SlowIcon } from '../components/PatternIcons'
 import { useJson } from '../hooks/useJson'
 import { applyBoardFilters, countdownFor, selectNext, type PatternFilter } from '../lib/board'
 import { getMeta, getStationBoard, getStations, type StationBoardData } from '../lib/data'
 import { isFavourite, useFavourites, type FavRoute } from '../lib/favourites'
 import { titleCase } from '../lib/format'
 import { isLiveTrackable, untrackedMode } from '../lib/live'
+import { useNavHidden } from '../lib/navVisibility'
 import { departureService, weekdayIST } from '../lib/service'
 import { mergeStations, type DirectionGroup, type UnifiedStation } from '../lib/stations'
 import { formatMinutes, nowMinutesIST } from '../lib/time'
@@ -26,6 +28,33 @@ const BAR_LABELS: Record<Bar, { desk: string; mob: string }> = {
 const RAIL_BARS: Bar[] = ['NEXT', 'FAST', 'SLOW', 'AC', 'ALL']
 // Metro has no fast, slow or AC services to tell apart.
 const METRO_BARS: Bar[] = ['NEXT', 'ALL']
+
+const BAR_ICON = 'h-[15px] w-[15px] shrink-0'
+
+function BarIcon({ bar }: { bar: Bar }) {
+  switch (bar) {
+    case 'NEXT':
+      return <CircleArrowRight aria-hidden="true" className={BAR_ICON} strokeWidth={2.25} />
+    case 'FAST':
+      return <FastIcon className={`${BAR_ICON} text-[#c2410c] dark:text-[#fb923c]`} />
+    case 'SLOW':
+      return <SlowIcon className={BAR_ICON} />
+    case 'AC':
+      return <Snowflake aria-hidden="true" className={`${BAR_ICON} text-[#0e7490] dark:text-[#22d3ee]`} strokeWidth={2.25} />
+    case 'ALL':
+      return <CalendarClock aria-hidden="true" className={BAR_ICON} strokeWidth={2.25} />
+  }
+}
+
+const FILTER_HINT_KEY = 'tt-filter-hint-seen'
+
+function readFilterHintSeen() {
+  try {
+    return localStorage.getItem(FILTER_HINT_KEY) === '1'
+  } catch {
+    return true
+  }
+}
 
 interface BoardData extends StationBoardData {
   station: UnifiedStation
@@ -116,7 +145,10 @@ function UnifiedBoard() {
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [online, setOnline] = useState(() => navigator.onLine)
   const [pinned, setPinned] = useState(false)
-  const headerRef = useRef<HTMLDivElement>(null)
+  // Held in state so the observer follows the header if it remounts (e.g. after a redirect).
+  const [headerEl, setHeaderEl] = useState<HTMLDivElement | null>(null)
+  const [hintSeen, setHintSeen] = useState(readFilterHintSeen)
+  const navHidden = useNavHidden()
   const [favs, toggleFav] = useFavourites()
   const metaQ = useJson(getMeta)
 
@@ -151,15 +183,14 @@ function UnifiedBoard() {
 
   // Pin a compact header once the full one has scrolled out of view.
   useEffect(() => {
-    const el = headerRef.current
-    if (!el) return
+    if (!headerEl) return
     const io = new IntersectionObserver(
       ([entry]) => setPinned(!entry.isIntersecting && entry.boundingClientRect.top < 0),
       { rootMargin: '-40px 0px 0px 0px' },
     )
-    io.observe(el)
+    io.observe(headerEl)
     return () => io.disconnect()
-  }, [])
+  }, [headerEl])
 
   const data = boardQ.data?.station.name === stationName ? boardQ.data : null
   const station = data?.station
@@ -237,6 +268,15 @@ function UnifiedBoard() {
     'border border-zinc-900/10 bg-white/65 text-zinc-700 hover:bg-white dark:border-white/12 dark:bg-white/6 dark:text-zinc-200 dark:hover:bg-white/12'
   const accentButton = 'nf-selected'
 
+  const dismissFilterHint = () => {
+    setHintSeen(true)
+    try {
+      localStorage.setItem(FILTER_HINT_KEY, '1')
+    } catch {
+      /* ignore */
+    }
+  }
+
   const starButton = (compact: boolean) => (
     <button
       type="button"
@@ -299,7 +339,7 @@ function UnifiedBoard() {
 
   return (
     <main className="mx-auto w-full max-w-[920px] px-3.5 pt-3.5 sm:px-8 sm:pt-7">
-      <div ref={headerRef} className="nf-panel rounded-3xl px-4 pt-3.5 pb-0 sm:px-6 sm:pt-5">
+      <div ref={setHeaderEl} className="nf-panel rounded-3xl px-4 pt-3.5 pb-0 sm:px-6 sm:pt-5">
         <div className="flex items-center justify-between gap-2">
           <Link
             to="/"
@@ -517,25 +557,52 @@ function UnifiedBoard() {
         Next shows upcoming scheduled departures from now; trains terminating at {titleCase(stationName)} are arrivals and are hidden.
       </p>
 
-      {/* Mobile thumb-zone view switcher, pinned above the bottom nav */}
+      {/* Mobile thumb-zone filter, floating above the bottom nav and dropping to the screen edge while the nav is hidden */}
       <div
-        role="group"
-        aria-label="Mobile departure filter"
-        className="sticky bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 mt-2 lg:hidden"
+        className={`sticky z-30 mt-2 transition-[bottom] duration-300 ease-out motion-reduce:transition-none lg:hidden ${
+          navHidden ? 'bottom-[calc(12px+env(safe-area-inset-bottom))]' : 'bottom-[calc(70px+env(safe-area-inset-bottom))]'
+        }`}
       >
+        {!hintSeen && data && (
+          <div className="relative mb-3 flex items-center gap-3 rounded-2xl bg-zinc-900 py-2.5 pr-2.5 pl-3.5 text-white shadow-[0_10px_30px_rgba(24,24,27,0.25)] dark:bg-zinc-50 dark:text-zinc-900 dark:shadow-[0_14px_36px_rgba(0,0,0,0.7)]">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold">Filter trains here</p>
+              <p className="text-[12.5px] opacity-75">
+                {metroOnly ? "Upcoming trains or the full day's timetable" : "Fast, Slow, AC, or the full day's timetable"}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={dismissFilterHint}
+              className="min-h-[36px] shrink-0 rounded-full bg-white/15 px-3.5 text-[13px] font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e] dark:bg-zinc-900/10"
+            >
+              Got it
+            </button>
+            <span
+              aria-hidden="true"
+              className="absolute -bottom-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 rounded-[2px] bg-zinc-900 dark:bg-zinc-50"
+            />
+          </div>
+        )}
         <div
-          className={`nf-elevated grid rounded-full p-1 ${metroOnly ? 'mx-auto max-w-[240px] grid-cols-2' : 'grid-cols-5'}`}
+          role="group"
+          aria-label="Mobile departure filter"
+          className={`nf-dock grid gap-0.5 rounded-[18px] p-1 ${metroOnly ? 'mx-auto max-w-[240px] grid-cols-2' : 'grid-cols-5'}`}
         >
           {bars.map((value) => (
             <button
               key={value}
               type="button"
               aria-pressed={activeBar === value}
-              onClick={() => setBar(value)}
-              className={`min-h-[38px] rounded-full text-xs font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e] ${
-                activeBar === value ? accentButton : 'text-zinc-600 dark:text-zinc-300'
+              onClick={() => {
+                setBar(value)
+                if (!hintSeen) dismissFilterHint()
+              }}
+              className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-[13px] border text-[13px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e] ${
+                activeBar === value ? `${accentButton} font-bold` : 'border-transparent font-semibold text-zinc-600 dark:text-zinc-300'
               }`}
             >
+              <BarIcon bar={value} />
               {BAR_LABELS[value].mob}
             </button>
           ))}

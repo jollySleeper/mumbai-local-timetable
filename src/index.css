@@ -89,6 +89,18 @@ html {
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.42);
 }
 
+/* Solid floating surface for controls over the departure list; glass would let the rows show through. */
+.nf-dock {
+  background: #fff;
+  border: 1px solid rgba(24, 24, 27, 0.08);
+  box-shadow: 0 10px 30px rgba(24, 24, 27, 0.16), 0 2px 6px rgba(24, 24, 27, 0.08);
+}
+.dark .nf-dock {
+  background: #17171f;
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.7);
+}
+
 /* Quiet pill for secondary labels. */
 .nf-pill-muted {
   background: rgba(113, 113, 122, 0.12);
