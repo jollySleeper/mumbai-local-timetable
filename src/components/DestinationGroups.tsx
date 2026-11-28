@@ -2,10 +2,11 @@ import { ChevronRight, Star } from 'lucide-react'
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useJson } from '../hooks/useJson'
-import { selectNext } from '../lib/board'
+import { selectNextRunning } from '../lib/board'
 import { getStationBoard } from '../lib/data'
 import { isFavourite, useFavourites, type FavRoute } from '../lib/favourites'
-import { titleCase } from '../lib/format'
+import { linesLabel, titleCase } from '../lib/format'
+import { weekdayIST } from '../lib/service'
 import type { DirectionGroup, UnifiedStation } from '../lib/stations'
 import { formatMinutes, nowMinutesIST } from '../lib/time'
 
@@ -22,9 +23,10 @@ export default function DestinationGroups({
 
   const nextBySlug = useMemo(() => {
     const now = nowMinutesIST()
+    const today = weekdayIST()
     const map = new Map<string, string>()
     for (const g of groups) {
-      const next = selectNext(g.departures, now, 1)[0]
+      const next = selectNextRunning(g.departures, now, today, 1)[0]
       if (next) map.set(g.slug, formatMinutes(next.minutes))
     }
     return map
@@ -78,7 +80,7 @@ export default function DestinationGroups({
                 >
                   <span className="min-w-0">
                     <span className="block truncate text-[14.5px] font-semibold">{g.title}</span>
-                    <span className="block text-[11.5px] text-zinc-500 dark:text-zinc-400">{g.badges.join(' · ')}</span>
+                    <span className="block text-[11.5px] text-zinc-500 dark:text-zinc-400">{linesLabel(g.badges)}</span>
                   </span>
                   <span className="flex shrink-0 items-center gap-1">
                     {nextTime && (
@@ -129,7 +131,7 @@ export default function DestinationGroups({
               >
                 <span className="min-w-0 flex-1">
                   <span className="block text-[17px] font-semibold">{g.title}</span>
-                  <span className="block text-xs text-zinc-500 dark:text-zinc-400">{g.badges.join(' · ')}</span>
+                  <span className="block text-xs text-zinc-500 dark:text-zinc-400">{linesLabel(g.badges)}</span>
                 </span>
                 {nextTime && (
                   <span className="font-mono text-xs font-semibold text-emerald-700 tabular-nums dark:text-emerald-400">

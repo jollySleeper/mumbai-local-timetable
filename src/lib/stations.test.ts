@@ -60,6 +60,9 @@ function dep(lineCode: string, destination: string, destinationIndex: number, ne
     platform: '',
     side: '',
     nextIndex,
+    arrivalMinutes: null,
+    stopsAhead: null,
+    fromPreviousDay: false,
     lineCode,
     instanceIndex: 0,
   }

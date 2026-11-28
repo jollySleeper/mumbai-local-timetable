@@ -50,6 +50,9 @@ export async function getDepartures(line: string, stationIndex: number): Promise
       platform: d.pf,
       side: d.side,
       nextIndex: d.nx ?? null,
+      arrivalMinutes: d.am ?? null,
+      stopsAhead: d.ns ?? null,
+      fromPreviousDay: d.po === 1,
     })),
   }
 }

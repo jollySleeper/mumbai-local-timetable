@@ -89,23 +89,7 @@ html {
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.42);
 }
 
-/* Functional semantic pills — paired with text labels, never colour alone. */
-.nf-pill-fast {
-  background: var(--nf-red);
-  color: #fff;
-}
-.nf-pill-ac {
-  background: var(--nf-purple);
-  color: #fff;
-}
-.nf-pill-origin {
-  background: rgba(16, 185, 129, 0.14);
-  color: #047857;
-}
-.dark .nf-pill-origin {
-  background: rgba(52, 211, 153, 0.15);
-  color: #34d399;
-}
+/* Quiet pill for secondary labels. */
 .nf-pill-muted {
   background: rgba(113, 113, 122, 0.12);
   border: 1px solid rgba(113, 113, 122, 0.18);
@@ -148,4 +132,95 @@ html {
   html {
     scroll-behavior: auto;
   }
+}
+
+/* Departure row textures: chevrons for fast, frost for AC, sparkles for Ladies Specials. */
+:root {
+  --nf-chevrons: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'90'%20height%3D'64'%20viewBox%3D'0%200%2090%2064'%3E%3Cpath%20opacity%3D'0.22'%20fill%3D'%23ea580c'%20d%3D'M0%200h12l22%2032-22%2032h-12l22-32z'%2F%3E%3Cpath%20opacity%3D'0.13'%20fill%3D'%23ea580c'%20d%3D'M28%200h12l22%2032-22%2032h-12l22-32z'%2F%3E%3Cpath%20opacity%3D'0.065'%20fill%3D'%23ea580c'%20d%3D'M56%200h12l22%2032-22%2032h-12l22-32z'%2F%3E%3C%2Fsvg%3E");
+  --nf-snow: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'120'%20height%3D'64'%3E%3Cg%20fill%3D'none'%20stroke%3D'%230891b2'%20stroke-linecap%3D'round'%20opacity%3D'0.24'%3E%3Cg%20stroke-width%3D'1.1'%3E%3Cpath%20d%3D'M18%208v10M13%2013h10M14.5%209.5l7%207M21.5%209.5l-7%207'%2F%3E%3Cpath%20d%3D'M78%2034v8M74%2038h8M75.2%2035.2l5.6%205.6M80.8%2035.2l-5.6%205.6'%2F%3E%3C%2Fg%3E%3Cg%20stroke-width%3D'.9'%3E%3Cpath%20d%3D'M52%2010v6M49%2013h6M50%2011l4%204M54%2011l-4%204'%2F%3E%3Cpath%20d%3D'M104%2014v6M101%2017h6M102%2015l4%204M106%2015l-4%204'%2F%3E%3Cpath%20d%3D'M34%2046v6M31%2049h6M32%2047l4%204M36%2047l-4%204'%2F%3E%3C%2Fg%3E%3C%2Fg%3E%3Cg%20fill%3D'%230891b2'%20opacity%3D'0.35'%3E%3Ccircle%20cx%3D'64'%20cy%3D'52'%20r%3D'1.3'%2F%3E%3Ccircle%20cx%3D'96'%20cy%3D'50'%20r%3D'1'%2F%3E%3Ccircle%20cx%3D'6'%20cy%3D'40'%20r%3D'1.1'%2F%3E%3Ccircle%20cx%3D'40'%20cy%3D'26'%20r%3D'.9'%2F%3E%3Ccircle%20cx%3D'112'%20cy%3D'36'%20r%3D'1.2'%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E");
+  --nf-sparkle: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'96'%20height%3D'44'%3E%3Cg%20fill%3D'%23db2777'%20opacity%3D'0.34'%3E%3Cpath%20d%3D'M10%2025Q10%2030%2015%2030Q10%2030%2010%2035Q10%2030%205%2030Q10%2030%2010%2025z'%2F%3E%3Cpath%20d%3D'M44%2010.8Q44%2014%2047.2%2014Q44%2014%2044%2017.2Q44%2014%2040.8%2014Q44%2014%2044%2010.8z'%2F%3E%3Cpath%20d%3D'M70%2029.8Q70%2034%2074.2%2034Q70%2034%2070%2038.2Q70%2034%2065.8%2034Q70%2034%2070%2029.8z'%2F%3E%3Cpath%20d%3D'M88%207.4Q88%2010%2090.6%2010Q88%2010%2088%2012.6Q88%2010%2085.4%2010Q88%2010%2088%207.4z'%2F%3E%3Ccircle%20cx%3D'28'%20cy%3D'40'%20r%3D'1.1'%2F%3E%3Ccircle%20cx%3D'58'%20cy%3D'26'%20r%3D'.9'%2F%3E%3Ccircle%20cx%3D'82'%20cy%3D'24'%20r%3D'1'%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E");
+}
+.dark {
+  --nf-chevrons: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'90'%20height%3D'64'%20viewBox%3D'0%200%2090%2064'%3E%3Cpath%20opacity%3D'0.26'%20fill%3D'%23fb923c'%20d%3D'M0%200h12l22%2032-22%2032h-12l22-32z'%2F%3E%3Cpath%20opacity%3D'0.15'%20fill%3D'%23fb923c'%20d%3D'M28%200h12l22%2032-22%2032h-12l22-32z'%2F%3E%3Cpath%20opacity%3D'0.075'%20fill%3D'%23fb923c'%20d%3D'M56%200h12l22%2032-22%2032h-12l22-32z'%2F%3E%3C%2Fsvg%3E");
+  --nf-snow: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'120'%20height%3D'64'%3E%3Cg%20fill%3D'none'%20stroke%3D'%2367e8f9'%20stroke-linecap%3D'round'%20opacity%3D'0.22'%3E%3Cg%20stroke-width%3D'1.1'%3E%3Cpath%20d%3D'M18%208v10M13%2013h10M14.5%209.5l7%207M21.5%209.5l-7%207'%2F%3E%3Cpath%20d%3D'M78%2034v8M74%2038h8M75.2%2035.2l5.6%205.6M80.8%2035.2l-5.6%205.6'%2F%3E%3C%2Fg%3E%3Cg%20stroke-width%3D'.9'%3E%3Cpath%20d%3D'M52%2010v6M49%2013h6M50%2011l4%204M54%2011l-4%204'%2F%3E%3Cpath%20d%3D'M104%2014v6M101%2017h6M102%2015l4%204M106%2015l-4%204'%2F%3E%3Cpath%20d%3D'M34%2046v6M31%2049h6M32%2047l4%204M36%2047l-4%204'%2F%3E%3C%2Fg%3E%3C%2Fg%3E%3Cg%20fill%3D'%2367e8f9'%20opacity%3D'0.3'%3E%3Ccircle%20cx%3D'64'%20cy%3D'52'%20r%3D'1.3'%2F%3E%3Ccircle%20cx%3D'96'%20cy%3D'50'%20r%3D'1'%2F%3E%3Ccircle%20cx%3D'6'%20cy%3D'40'%20r%3D'1.1'%2F%3E%3Ccircle%20cx%3D'40'%20cy%3D'26'%20r%3D'.9'%2F%3E%3Ccircle%20cx%3D'112'%20cy%3D'36'%20r%3D'1.2'%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E");
+  --nf-sparkle: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'96'%20height%3D'44'%3E%3Cg%20fill%3D'%23f472b6'%20opacity%3D'0.32'%3E%3Cpath%20d%3D'M10%2025Q10%2030%2015%2030Q10%2030%2010%2035Q10%2030%205%2030Q10%2030%2010%2025z'%2F%3E%3Cpath%20d%3D'M44%2010.8Q44%2014%2047.2%2014Q44%2014%2044%2017.2Q44%2014%2040.8%2014Q44%2014%2044%2010.8z'%2F%3E%3Cpath%20d%3D'M70%2029.8Q70%2034%2074.2%2034Q70%2034%2070%2038.2Q70%2034%2065.8%2034Q70%2034%2070%2029.8z'%2F%3E%3Cpath%20d%3D'M88%207.4Q88%2010%2090.6%2010Q88%2010%2088%2012.6Q88%2010%2085.4%2010Q88%2010%2088%207.4z'%2F%3E%3Ccircle%20cx%3D'28'%20cy%3D'40'%20r%3D'1.1'%2F%3E%3Ccircle%20cx%3D'58'%20cy%3D'26'%20r%3D'.9'%2F%3E%3Ccircle%20cx%3D'82'%20cy%3D'24'%20r%3D'1'%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E");
+}
+:root {
+  --nf-warm: rgba(234, 88, 12, 0.06);
+  --nf-cool: rgba(8, 145, 178, 0.15);
+  --nf-pink: rgba(219, 39, 119, 0.15);
+  --nf-pink-faint: rgba(219, 39, 119, 0.05);
+}
+.dark {
+  --nf-warm: rgba(249, 115, 22, 0.07);
+  --nf-cool: rgba(34, 211, 238, 0.12);
+  --nf-pink: rgba(244, 114, 182, 0.17);
+  --nf-pink-faint: rgba(244, 114, 182, 0.05);
+}
+
+.nf-row {
+  position: relative;
+  isolation: isolate;
+}
+.nf-fx {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.nf-fx-fast {
+  background:
+    var(--nf-chevrons) 10px 50% / auto 80% no-repeat,
+    linear-gradient(90deg, var(--nf-warm), transparent 45%);
+}
+.nf-fx-ac,
+.nf-fx-ladies {
+  -webkit-mask-image: linear-gradient(270deg, #000 30%, transparent 68%);
+  mask-image: linear-gradient(270deg, #000 30%, transparent 68%);
+}
+.nf-fx-ac {
+  background-image: var(--nf-snow), linear-gradient(270deg, var(--nf-cool), transparent 80%);
+  background-repeat: repeat, no-repeat;
+}
+.nf-fx-ladies {
+  background:
+    var(--nf-sparkle) 0 0 / 96px 44px repeat,
+    linear-gradient(270deg, var(--nf-pink), transparent 80%);
+}
+/* An AC Ladies Special would need both edges; the pink then rises from the bottom. */
+.nf-fx-ladies-low {
+  background: linear-gradient(0deg, var(--nf-pink), var(--nf-pink-faint) 45%, transparent 80%);
+}
+
+/* Wider rows: the warm wash becomes an arrow pointing the way the train is fast. */
+@media (min-width: 40rem) {
+  .nf-fx-fast {
+    background: var(--nf-chevrons) 10px 50% / auto 80% no-repeat;
+  }
+  .nf-fx-fast::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 46%;
+    z-index: -1;
+    background: linear-gradient(90deg, rgba(234, 88, 12, 0.085), rgba(234, 88, 12, 0.035) 70%, rgba(234, 88, 12, 0.02));
+    clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 50%, calc(100% - 26px) 100%, 0 100%);
+  }
+  .dark .nf-fx-fast::after {
+    background: linear-gradient(90deg, rgba(249, 115, 22, 0.11), rgba(249, 115, 22, 0.04) 70%, rgba(249, 115, 22, 0.025));
+  }
+}
+
+/* Soft selection: a red tint and outline instead of a solid red fill. */
+.nf-selected {
+  background: rgba(217, 58, 62, 0.08);
+  border: 1px solid #d93a3e;
+  color: #b4232a;
+}
+.dark .nf-selected {
+  background: rgba(242, 109, 109, 0.12);
+  border-color: #f26d6d;
+  color: #fca5a5;
 }

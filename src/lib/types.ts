@@ -41,6 +41,12 @@ export interface RawDeparture {
   side: string
   /** Station index of the next stop on this line; null at the last stop. */
   nx?: number | null
+  /** Minutes since midnight at the destination; absent when the run doesn't reach it. */
+  am?: number
+  /** Stops after this one up to and including the destination. */
+  ns?: number
+  /** 1 when this stop is past midnight on a run that left its origin the day before. */
+  po?: 1
 }
 export interface RawDeparturesFile {
   line: string
@@ -81,6 +87,10 @@ export interface Departure {
   platform: string
   side: string
   nextIndex: number | null
+  arrivalMinutes: number | null
+  stopsAhead: number | null
+  /** The run left its origin the previous day (running days follow the origin date). */
+  fromPreviousDay: boolean
 }
 export interface DeparturesFile {
   line: string

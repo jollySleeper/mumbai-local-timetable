@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { applyBoardFilters, countdownFor, dedupeDepartures, departingTrains, selectNext } from './board'
+import {
+  applyBoardFilters,
+  countdownFor,
+  dedupeDepartures,
+  departingTrains,
+  selectNext,
+  selectNextRunning,
+} from './board'
 import type { Departure } from './types'
 
 function dep(minutes: number, destIndex: number, trainId = `W:${minutes}`): Departure {
@@ -16,6 +23,9 @@ function dep(minutes: number, destIndex: number, trainId = `W:${minutes}`): Depa
     platform: '',
     side: '',
     nextIndex: null,
+    arrivalMinutes: null,
+    stopsAhead: null,
+    fromPreviousDay: false,
   }
 }
 
@@ -37,6 +47,19 @@ describe('selectNext', () => {
   })
 })
 
+describe('selectNextRunning', () => {
+  const notSunday = { ...dep(500, 20), note: 'Not on Sunday' }
+  const daily = dep(600, 20)
+  it('skips trains that do not run on their day', () => {
+    expect(selectNextRunning([notSunday, daily], 400, 0, 1).map((d) => d.minutes)).toEqual([600])
+    expect(selectNextRunning([notSunday, daily], 400, 1, 1).map((d) => d.minutes)).toEqual([500])
+  })
+  it("judges tomorrow's rows by tomorrow's day", () => {
+    const got = selectNextRunning([notSunday, daily], 700, 6, 2)
+    expect(got.map((d) => [d.minutes, d.tomorrow])).toEqual([[600, true]])
+  })
+})
+
 describe('departingTrains + applyBoardFilters (v2)', () => {
   it('excludes trains terminating at the board station', () => {
     const deps = [dep(100, 20), { ...dep(200, 15), destination: 'ANDHERI' }]
@@ -52,6 +75,12 @@ describe('departingTrains + applyBoardFilters (v2)', () => {
     expect(applyBoardFilters(all, { originatingFrom: 'VIRAR', terminatingAt: 'CHURCHGATE' })).toEqual([a])
     expect(applyBoardFilters(all, { pattern: 'AC' })).toEqual([b])
     expect(applyBoardFilters(all, { pattern: 'FAST' })).toEqual([a])
+  })
+  it('AC filter reads the AC rake, not any "ac" in the note', () => {
+    const coaches = { ...dep(100, 20), note: '3 Coaches for Ladies from CSMT end' }
+    const memu = { ...dep(110, 20), note: 'Vasai - Diva Memu' }
+    const weekendGeneral = { ...dep(120, 20), note: 'AC, General on Saturday and Sunday, (VR PF1)' }
+    expect(applyBoardFilters([coaches, memu, weekendGeneral], { pattern: 'AC' })).toEqual([weekendGeneral])
   })
 })
 

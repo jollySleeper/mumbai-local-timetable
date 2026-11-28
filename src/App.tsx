@@ -1,8 +1,9 @@
-import { Download, Ellipsis, Monitor, Moon, Route, Rows3, Star, Sun, TrainFront } from 'lucide-react'
+import { Download, Ellipsis, Monitor, Moon, Route, Rows3, Star, Sun } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Link, useLocation, useSearchParams } from 'react-router-dom'
 import skylineDark from './assets/night-flare-skyline-dark.jpg'
 import skylineLight from './assets/night-flare-skyline-light.jpg'
+import TrainIcon from './components/TrainIcon'
 import UpdatePrompt from './components/UpdatePrompt'
 import { ensureCacheVersion } from './lib/cacheVersion'
 import { getMeta } from './lib/data'
@@ -37,6 +38,8 @@ function ThemeIcon({ pref }: { pref: ThemePref }) {
   if (pref === 'light') return <Sun aria-hidden="true" className="h-4 w-4" />
   return <Monitor aria-hidden="true" className="h-4 w-4" />
 }
+
+const HERO_FADE = 'linear-gradient(to bottom, #000 15%, rgba(0, 0, 0, 0.6) 50%, rgba(0, 0, 0, 0.22) 78%, transparent)'
 
 const THEME_LABELS: Record<ThemePref, string> = {
   auto: 'Auto',
@@ -99,7 +102,7 @@ function Shell({ meta }: { meta: Meta | null }) {
           className="flex items-center gap-2.5 px-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e]"
         >
           <span className="nf-glow-accent flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#d93a3e] text-white">
-            <TrainFront aria-hidden="true" className="h-5 w-5" />
+            <TrainIcon className="h-5 w-5" />
           </span>
           <span className="leading-tight">
             <span className="block text-[13px] font-extrabold tracking-wider uppercase">Mumbai Local</span>
@@ -120,7 +123,7 @@ function Shell({ meta }: { meta: Meta | null }) {
             </span>
           </Link>
           <Link to="/?mode=train" className={sideLinkClass(activeNav === 'train')}>
-            <TrainFront aria-hidden="true" className="h-4.5 w-4.5" />
+            <TrainIcon className="h-4.5 w-4.5" />
             Train No.
           </Link>
           <Link to="/?mode=saved" className={sideLinkClass(activeNav === 'saved')}>
@@ -145,12 +148,18 @@ function Shell({ meta }: { meta: Meta | null }) {
         <div className="mt-auto border-t border-zinc-900/8 pt-4 dark:border-white/8">
           <p className="px-1 text-[11.5px] leading-relaxed text-zinc-500 dark:text-zinc-400">
             <span className="block font-semibold text-zinc-700 dark:text-zinc-200">Scheduled · 24h IST</span>
-            {meta ? `Timetable ${meta.version} · ` : ''}Always check platform indicators before boarding.
+            {meta ? `Timetable ${meta.version} · ` : ''}Unofficial
             <span className="mt-1 flex items-center gap-1.5">
               <span aria-hidden="true" className="h-[7px] w-[7px] shrink-0 rounded-full bg-[#8b8b94]" />
               Live status: not connected yet
             </span>
           </p>
+          <Link
+            to="/more#about"
+            className="mt-2 inline-flex min-h-[32px] items-center px-1 text-[12px] font-semibold text-zinc-700 hover:text-zinc-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e] dark:text-zinc-200 dark:hover:text-white"
+          >
+            About &amp; source
+          </Link>
         </div>
       </aside>
 
@@ -163,7 +172,7 @@ function Shell({ meta }: { meta: Meta | null }) {
             className="flex min-w-0 flex-1 items-center gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e]"
           >
             <span className="nf-glow-accent flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#d93a3e] text-white">
-              <TrainFront aria-hidden="true" className="h-4.5 w-4.5" />
+              <TrainIcon className="h-4.5 w-4.5" />
             </span>
             <span className="truncate text-[13px] font-extrabold tracking-wider uppercase">
               Mumbai Local Timetable
@@ -182,24 +191,22 @@ function Shell({ meta }: { meta: Meta | null }) {
 
       {/* Main Content Stage with Ambient Skyline Crown */}
       <div className="relative z-10 pb-24 lg:pl-[244px] lg:pb-10">
+        {/* Faded with a mask rather than an opaque gradient overlay, which bands on 8-bit screens. */}
         <div
           aria-hidden="true"
+          style={{ maskImage: HERO_FADE, WebkitMaskImage: HERO_FADE }}
           className={`pointer-events-none absolute inset-x-0 top-0 overflow-hidden ${
             isHeroRoute ? 'h-[235px] sm:h-[310px]' : 'h-[165px] sm:h-[220px]'
           }`}
         >
           <img src={skylineLight} alt="" className="h-full w-full object-cover object-[center_42%] dark:hidden" />
           <img src={skylineDark} alt="" className="hidden h-full w-full object-cover object-[center_42%] dark:block" />
-          <div className="absolute inset-0 bg-gradient-to-b from-[#f7f4ee]/40 via-[#f7f4ee]/65 to-[#f7f4ee] dark:from-[#0a0a10]/35 dark:via-[#0a0a10]/60 dark:to-[#0a0a10]" />
+          <div className="absolute inset-0 bg-[#f7f4ee]/45 dark:bg-[#0a0a10]/40" />
         </div>
 
         <div className="relative z-10">
           <AppRoutes />
         </div>
-
-        <footer className="relative z-10 mx-auto w-full max-w-[920px] px-4 pt-8 pb-4 text-xs leading-relaxed text-zinc-500 sm:px-8 dark:text-zinc-400">
-          Unofficial timetable — not affiliated with any railway operator. Times are scheduled data in 24-hour IST; trains may run late, so check station boards before travelling.
-        </footer>
       </div>
 
       {/* Persistent Mobile Bottom Navigation across every page */}
@@ -222,7 +229,7 @@ function Shell({ meta }: { meta: Meta | null }) {
             <span>Journey</span>
           </Link>
           <Link to="/?mode=train" className={mobNavClass(activeNav === 'train')}>
-            <TrainFront aria-hidden="true" className="h-5 w-5" />
+            <TrainIcon className="h-5 w-5" />
             <span>Train No.</span>
           </Link>
           <Link to="/?mode=saved" className={mobNavClass(activeNav === 'saved')}>

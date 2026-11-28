@@ -64,6 +64,18 @@ export function lineShortName(code: string): string {
   return LINE_SHORT[code] ?? code
 }
 
+// Station badges group weekday/weekend metro variants under one family code.
+const FAMILY_NAMES: Record<string, string> = { MM1: 'Metro 1', MM3: 'Metro 3', MONO: 'Monorail' }
+const SUBURBAN_LINES = new Set(['W', 'C', 'H', 'T', 'U'])
+
+/** Lines in full for a direction or route, e.g. "Central line", "Western · Harbour lines". */
+export function linesLabel(badges: string[]): string {
+  const suburban = [...new Set(badges.filter((b) => SUBURBAN_LINES.has(b)).map(lineShortName))]
+  const others = [...new Set(badges.filter((b) => !SUBURBAN_LINES.has(b)).map((b) => FAMILY_NAMES[b] ?? lineShortName(b)))]
+  const parts = suburban.length ? [`${suburban.join(' · ')} ${suburban.length > 1 ? 'lines' : 'line'}`] : []
+  return [...parts, ...others].join(' · ')
+}
+
 /** Platform display (§2.3.7): "" -> "", "3|4" -> "PF 3/4", "6" -> "PF 6". */
 export function platformLabel(pf: string): string {
   if (!pf) return ''

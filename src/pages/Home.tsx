@@ -1,4 +1,5 @@
-import { ChevronDown, ChevronRight, Clock3, Search, Star, TrainFront, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, Clock3, Search, Star, X } from 'lucide-react'
+import TrainIcon from '../components/TrainIcon'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import DestinationGroups from '../components/DestinationGroups'
@@ -300,7 +301,7 @@ export default function Home() {
       <main id="top" className="mx-auto w-full max-w-[920px] px-4 pt-6 sm:px-8 sm:pt-12">
         <header className="mx-auto max-w-xl text-center">
           <p className="mb-1.5 inline-flex items-center gap-1.5 text-[11.5px] font-bold tracking-[0.16em] text-zinc-600 uppercase dark:text-zinc-300">
-            <TrainFront aria-hidden="true" className="h-3.5 w-3.5 text-[#d93a3e]" />
+            <TrainIcon className="h-3.5 w-3.5 text-[#d93a3e]" />
             3,442 Numbered Services
           </p>
           <h1 className="text-3xl font-extrabold tracking-tight sm:text-5xl">Find by train number</h1>
@@ -457,7 +458,7 @@ export default function Home() {
                 }}
                 className="nf-panel inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold text-[#d93a3e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e] dark:text-[#f26d6d]"
               >
-                <TrainFront aria-hidden="true" className="h-3.5 w-3.5" />
+                <TrainIcon className="h-3.5 w-3.5" />
                 Continue at {titleCase(lastName)}
                 <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" />
               </button>
@@ -535,7 +536,7 @@ export default function Home() {
                   onClick={() => setBrowseTab(badge)}
                   className={`min-h-[38px] shrink-0 rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e] ${
                     browseTab === badge
-                      ? 'nf-glow-accent bg-[#d93a3e] text-white'
+                      ? 'nf-selected'
                       : 'border border-zinc-900/10 bg-white/60 text-zinc-700 hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-zinc-200 dark:hover:bg-white/10'
                   }`}
                 >
@@ -578,7 +579,7 @@ export default function Home() {
                         aria-hidden="true"
                         className={`h-2 w-2 shrink-0 rounded-full ${
                           isHighlighted
-                            ? 'bg-[#d93a3e] shadow-[0_0_10px_rgba(217,58,62,0.85)]'
+                            ? 'bg-[#d93a3e] dark:bg-[#f26d6d]'
                             : 'bg-zinc-400/70 dark:bg-zinc-500/70'
                         }`}
                       />

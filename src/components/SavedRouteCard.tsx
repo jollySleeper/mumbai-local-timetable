@@ -2,14 +2,14 @@ import { ArrowLeftRight, ChevronRight, Star } from 'lucide-react'
 import { useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useJson } from '../hooks/useJson'
-import { countdownFor, selectNext } from '../lib/board'
+import { countdownFor, selectNextRunning } from '../lib/board'
 import { getStationBoard } from '../lib/data'
 import type { FavRoute } from '../lib/favourites'
-import { patternLabel, titleCase } from '../lib/format'
+import { linesLabel, patternLabel, titleCase } from '../lib/format'
 import { sideShort } from '../lib/major'
+import { departureService, weekdayIST } from '../lib/service'
 import { findReturnRoute, type UnifiedStation } from '../lib/stations'
 import { formatMinutes } from '../lib/time'
-import { isAC } from './NoteChips'
 
 function useSavedGroup(fav: FavRoute, unified: UnifiedStation[]) {
   const station = useMemo(() => unified.find((s) => s.name === fav.stationName), [unified, fav.stationName])
@@ -28,7 +28,10 @@ export function SavedRoutePill({
   now: number
 }) {
   const { group } = useSavedGroup(fav, unified)
-  const nextTrain = useMemo(() => (group ? (selectNext(group.departures, now, 1)[0] ?? null) : null), [group, now])
+  const nextTrain = useMemo(
+    () => (group ? (selectNextRunning(group.departures, now, weekdayIST(), 1)[0] ?? null) : null),
+    [group, now],
+  )
 
   return (
     <Link
@@ -62,7 +65,11 @@ export default function SavedRouteCard({
   const navigate = useNavigate()
   const { station, boardQ, group } = useSavedGroup(fav, unified)
   const returnTarget = useMemo(() => (group ? findReturnRoute(unified, fav, group) : null), [unified, fav, group])
-  const upcoming = useMemo(() => (group ? selectNext(group.departures, now, 3) : []), [group, now])
+  const today = weekdayIST()
+  const upcoming = useMemo(
+    () => (group ? selectNextRunning(group.departures, now, today, 3) : []),
+    [group, now, today],
+  )
   const label = group?.label ?? fav.label
   const boardUrl = `/board/${encodeURIComponent(fav.stationName)}/${fav.slug}`
   const missing = !!boardQ.data && !group
@@ -80,7 +87,7 @@ export default function SavedRouteCard({
             </span>
             <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 opacity-50 transition-transform group-hover:translate-x-0.5" />
           </Link>
-          {group && <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{group.badges.join(' · ')}</p>}
+          {group && <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{linesLabel(group.badges)}</p>}
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
@@ -128,7 +135,7 @@ export default function SavedRouteCard({
             {upcoming.map((d, i) => {
               const countdown = countdownFor(i, d.minutes, now, d.tomorrow)
               const pat = patternLabel(d.pattern)
-              const ac = isAC(d.note)
+              const svc = departureService(d, today)
               const startsHere = d.origin === fav.stationName
               return (
                 <li key={`${d.trainId}-${d.minutes}-${i}`} className="flex items-center justify-between gap-2 text-sm">
@@ -142,7 +149,8 @@ export default function SavedRouteCard({
                   </div>
                   <div className="min-w-0 flex-1 truncate text-xs text-zinc-600 dark:text-zinc-300">
                     {titleCase(d.destination)} · {pat || 'Service'}
-                    {ac ? ' · AC' : ''}
+                    {svc.ac ? ' · AC' : ''}
+                    {svc.ladies ? ' · Ladies' : ''}
                     {startsHere ? ' · Starts here' : ''}
                   </div>
                   {d.platform && (

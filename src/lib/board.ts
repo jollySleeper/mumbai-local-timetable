@@ -1,3 +1,4 @@
+import { departureService, noteInfo, type Weekday } from './service'
 import type { Departure } from './types'
 
 export interface BoardDeparture extends Departure {
@@ -65,7 +66,8 @@ export function departingTrains<T extends { destination: string }>(deps: T[], st
  * guessed combined list):
  * - originatingFrom: only trains whose journey starts at that station
  * - terminatingAt: only trains whose final destination is that station
- * - pattern: ALL / SLOW / FAST / AC (AC via the note text, §2.3.2)
+ * - pattern: ALL / SLOW / FAST / AC (AC rakes, read from the note; whether
+ *   one runs as AC on a given day is the caller's to check)
  */
 export function applyBoardFilters<T extends { origin: string; destination: string; pattern: string; note: string }>(
   deps: T[],
@@ -76,7 +78,7 @@ export function applyBoardFilters<T extends { origin: string; destination: strin
   if (opts.terminatingAt) out = out.filter((d) => d.destination === opts.terminatingAt)
   if (opts.pattern && opts.pattern !== 'ALL') {
     out = out.filter((d) => {
-      if (opts.pattern === 'AC') return d.note.toUpperCase().includes('AC')
+      if (opts.pattern === 'AC') return noteInfo(d.note).ac
       const p = d.pattern.trim()
       const isFast = p.startsWith('F') || p.startsWith('SF')
       const isSlow = p.startsWith('S') && !p.startsWith('SF')
@@ -102,6 +104,18 @@ export function selectNext<T extends Departure>(deps: T[], now: number, count = 
     }
   }
   return result
+}
+
+/** Like selectNext, but only trains that run on their day (for "next train" summaries). */
+export function selectNextRunning<T extends Departure>(
+  deps: T[],
+  now: number,
+  today: Weekday,
+  count: number,
+): (T & { tomorrow: boolean })[] {
+  return selectNext(deps, now, deps.length + count)
+    .filter((d) => departureService(d, today).runs)
+    .slice(0, count)
 }
 
 export const COUNTDOWN_ROWS = 3

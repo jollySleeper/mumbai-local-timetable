@@ -9,6 +9,7 @@ import { getMeta, getStationBoard, getStations, type StationBoardData } from '..
 import { isFavourite, useFavourites, type FavRoute } from '../lib/favourites'
 import { titleCase } from '../lib/format'
 import { isLiveTrackable, untrackedMode } from '../lib/live'
+import { departureService, weekdayIST } from '../lib/service'
 import { mergeStations, type DirectionGroup, type UnifiedStation } from '../lib/stations'
 import { formatMinutes, nowMinutesIST } from '../lib/time'
 
@@ -190,6 +191,7 @@ function UnifiedBoard() {
   const origins = useMemo(() => [...new Set(clusterDeps.map((d) => d.origin))].sort(), [clusterDeps])
   const destinations = useMemo(() => [...new Set(clusterDeps.map((d) => d.destination))].sort(), [clusterDeps])
 
+  const today = weekdayIST()
   const display: MergedBoardDeparture[] = useMemo(() => {
     const pattern: PatternFilter = activeBar === 'SLOW' || activeBar === 'FAST' || activeBar === 'AC' ? activeBar : 'ALL'
     const filtered = applyBoardFilters(clusterDeps, {
@@ -202,6 +204,18 @@ function UnifiedBoard() {
     }
     return selectNext(filtered, now, 100)
   }, [clusterDeps, originatingFrom, terminatingAt, activeBar, now])
+
+  const rows = useMemo(() => {
+    const out = display.map((dep) => ({ dep, service: departureService(dep, today) }))
+    // An AC rake running as an ordinary train that day isn't an AC train to the rider.
+    return activeBar === 'AC' ? out.filter((r) => r.service.ac) : out
+  }, [display, today, activeBar])
+  const firstRunning = activeBar === 'ALL' ? -1 : rows.findIndex((r) => r.service.runs)
+  // Countdowns go on the first few trains that actually run, not on dimmed rows.
+  let runningRow = 0
+  const countdowns = rows.map(({ dep, service }) =>
+    activeBar !== 'ALL' && service.runs ? countdownFor(runningRow++, dep.minutes, now, dep.tomorrow) : '',
+  )
 
   if (data && !activeGroup && allGroups.length > 0) {
     return <Navigate to={`/board/${encodeURIComponent(stationName)}/${allGroups[0].slug}`} replace />
@@ -221,7 +235,7 @@ function UnifiedBoard() {
     'inline-flex items-center gap-1.5 rounded-full text-xs font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e]'
   const quietButton =
     'border border-zinc-900/10 bg-white/65 text-zinc-700 hover:bg-white dark:border-white/12 dark:bg-white/6 dark:text-zinc-200 dark:hover:bg-white/12'
-  const accentButton = 'nf-glow-accent bg-[#d93a3e] text-white'
+  const accentButton = 'nf-selected'
 
   const starButton = (compact: boolean) => (
     <button
@@ -457,7 +471,7 @@ function UnifiedBoard() {
             No trains depart from {titleCase(stationName)} in this timetable.
           </p>
         )}
-        {activeGroup && display.length === 0 && (
+        {activeGroup && rows.length === 0 && (
           <div className="p-6 text-center text-sm text-zinc-600 dark:text-zinc-300">
             <p>No departures match these filters.</p>
             {(originatingFrom || terminatingAt || activeBar !== 'NEXT') && (
@@ -475,17 +489,18 @@ function UnifiedBoard() {
             )}
           </div>
         )}
-        {activeGroup && display.length > 0 && (
+        {activeGroup && rows.length > 0 && (
           <ul className="divide-y divide-zinc-900/6 dark:divide-white/7">
-            {display.map((dep, i) => (
+            {rows.map(({ dep, service }, i) => (
               <DepartureRow
                 key={`${dep.trainId}-${dep.minutes}-${dep.tomorrow ? 't' : 'd'}-${i}`}
                 dep={dep}
+                service={service}
                 stationName={stationName}
                 multiLineBoard={multiLineBoard}
-                countdown={activeBar !== 'ALL' ? countdownFor(i, dep.minutes, now, dep.tomorrow) : ''}
-                nextScheduled={activeBar !== 'ALL' && i === 0}
-                livePlaceholder={activeBar !== 'ALL' && i === 0 && isLiveTrackable(dep.lineCode, dep.trainNumber)}
+                countdown={countdowns[i]}
+                nextScheduled={i === firstRunning}
+                livePlaceholder={i === firstRunning && isLiveTrackable(dep.lineCode, dep.trainNumber)}
               />
             ))}
           </ul>

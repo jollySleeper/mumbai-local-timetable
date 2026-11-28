@@ -161,9 +161,25 @@ def main():
         # in. Destination index alone is wrong on non-linear lines (Harbour's
         # Goregaon branch is indexed before its Panvel trunk).
         next_index = {}
+        # Arrival at the destination and the stops still ahead, so a board row can
+        # say "Reaches 17:41 · 6 stops" without fetching the train. Matched by the
+        # destination's name after this stop, not the last row: a few source runs
+        # list stops out of order or continue past their destination.
+        onward = {}
         for rows in by_train.values():
-            for cur, nxt in zip(rows, rows[1:] + [None]):
+            origin_m = int(rows[0]["minutes_since_midnight"])
+            for k, (cur, nxt) in enumerate(zip(rows, rows[1:] + [None])):
                 next_index[id(cur)] = int(nxt["station_index"]) if nxt else None
+                extra = {}
+                j = next((j for j in range(k + 1, len(rows)) if rows[j]["station"] == cur["destination"]), None)
+                if j is not None:
+                    extra = {"am": int(rows[j]["minutes_since_midnight"]), "ns": j - k}
+                # Running days ("Not on Sunday") apply to the date the train left
+                # its origin; po marks stops reached after midnight on a run that
+                # started the previous day.
+                if int(cur["minutes_since_midnight"]) < origin_m:
+                    extra["po"] = 1
+                onward[id(cur)] = extra
 
         # departures per station
         by_station = defaultdict(list)
@@ -185,6 +201,7 @@ def main():
                     "origin": r["origin"], "pattern": r["service_pattern"],
                     "note": r["note"], "pf": r["platform"], "side": r["side"],
                     "nx": next_index[id(r)],
+                    **onward.get(id(r), {}),
                 })
             dump(out / "departures" / line / f"{sidx}.json",
                  {"line": line, "station": sname, "stationIndex": sidx, "departures": deps})

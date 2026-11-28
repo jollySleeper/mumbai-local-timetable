@@ -173,7 +173,7 @@ export default function TrainDetail() {
                   )}
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                  <NoteChips note={train.note} showRawRemainder />
+                  <NoteChips note={train.note} />
                   <SourcePill untracked={untracked} />
                   {shared && (
                     <span className="font-semibold text-emerald-700 dark:text-emerald-400">

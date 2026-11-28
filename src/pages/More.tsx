@@ -1,5 +1,6 @@
-import { CircleCheck, Download } from 'lucide-react'
+import { ArrowUpRight, CircleCheck, Download } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { useJson } from '../hooks/useJson'
 import { getMeta } from '../lib/data'
 import { downloadOfflinePack, getOfflineStatus, offlineSupported, type OfflineStatus } from '../lib/offline'
@@ -9,6 +10,12 @@ const THEME_OPTIONS: { value: ThemePref; label: string }[] = [
   { value: 'auto', label: 'Auto' },
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },
+]
+
+const REPO = 'https://github.com/jollySleeper/mumbai-local-timetable'
+const ABOUT_LINKS = [
+  { label: 'Source code', text: 'github.com/jollySleeper/mumbai-local-timetable', href: REPO },
+  { label: 'Report a problem', text: 'GitHub issues', href: `${REPO}/issues` },
 ]
 
 const COMING_NEXT = ['Live running status', 'Journey planner (A → B)', 'Fares', 'Stations near me']
@@ -126,8 +133,14 @@ function OfflinePack() {
 export default function More() {
   const { pref, setPref } = useTheme()
   const metaQ = useJson(getMeta)
+  const { hash } = useLocation()
+
+  useEffect(() => {
+    if (hash === '#about') document.getElementById('about')?.scrollIntoView({ block: 'start' })
+  }, [hash])
 
   const row = 'flex items-center justify-between gap-3 border-b border-zinc-900/8 py-3 last:border-b-0 dark:border-white/8'
+  const aboutRow = 'flex items-center justify-between gap-3 border-t border-zinc-900/8 min-h-[44px] py-1 dark:border-white/8'
 
   return (
     <main className="mx-auto w-full max-w-[920px] px-3.5 pt-4 sm:px-8 sm:pt-8">
@@ -158,7 +171,7 @@ export default function More() {
                     aria-checked={pref === o.value}
                     onClick={() => setPref(o.value)}
                     className={`min-h-[32px] rounded-full px-3 text-xs font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e] ${
-                      pref === o.value ? 'nf-glow-accent bg-[#d93a3e] text-white' : 'text-zinc-600 dark:text-zinc-300'
+                      pref === o.value ? 'nf-selected' : 'border border-transparent text-zinc-600 dark:text-zinc-300'
                     }`}
                   >
                     {o.label}
@@ -198,6 +211,41 @@ export default function More() {
                 </li>
               ))}
             </ul>
+          </section>
+
+          <section id="about" aria-labelledby="about-title" className="nf-panel scroll-mt-6 rounded-3xl p-4 sm:p-5">
+            <h2 id="about-title" className="text-base font-extrabold">
+              About
+            </h2>
+            <p className="mt-1.5 text-[12.5px] leading-relaxed text-zinc-600 dark:text-zinc-300">
+              Unofficial timetable, not affiliated with any railway operator. Times are scheduled, in 24-hour IST;
+              trains may run late, so check station boards before travelling.
+            </p>
+            <dl className="mt-2 text-[13.5px]">
+              {ABOUT_LINKS.map((l) => (
+                <div key={l.label} className={aboutRow}>
+                  <dt className="shrink-0">{l.label}</dt>
+                  <dd className="min-w-0">
+                    <a
+                      href={l.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex min-h-[32px] items-center gap-1 font-semibold hover:text-[#d93a3e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d93a3e] dark:hover:text-[#f26d6d]"
+                    >
+                      <span className="truncate">{l.text}</span>
+                      <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                      <span className="sr-only">(opens in a new tab)</span>
+                    </a>
+                  </dd>
+                </div>
+              ))}
+              <div className={aboutRow}>
+                <dt>Timetable</dt>
+                <dd className="font-mono text-[13px] text-zinc-600 tabular-nums dark:text-zinc-300">
+                  {metaQ.data?.version ?? '—'}
+                </dd>
+              </div>
+            </dl>
           </section>
         </div>
       </div>
